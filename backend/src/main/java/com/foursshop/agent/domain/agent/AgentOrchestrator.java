@@ -325,13 +325,13 @@ public class AgentOrchestrator {
                 }
                 yield models.stream().map(model ->
                         model.brand() + " " + model.modelName() + "（" + model.modelYear() + "）"
-                                + "\\n配置：" + model.trimName()
-                                + "\\n车型代码：" + model.modelCode()
-                                + "\\n车身类型：" + model.bodyStyle()
-                                + "\\n动力类型：" + model.fuelType()
-                                + "\\n座位数：" + model.seatingCapacity()
-                                + "\\n配置摘要：" + model.featureSummary()
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                                + "\n配置：" + model.trimName()
+                                + "\n车型代码：" + model.modelCode()
+                                + "\n车身类型：" + model.bodyStyle()
+                                + "\n动力类型：" + model.fuelType()
+                                + "\n座位数：" + model.seatingCapacity()
+                                + "\n配置摘要：" + model.featureSummary()
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             case "vehicle-profile" -> {
                 String identifier = extractVehicleIdentifier(message);
