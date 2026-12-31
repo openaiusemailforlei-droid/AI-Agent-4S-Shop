@@ -66,8 +66,9 @@ Frontend: http://localhost:5173
 - POST /api/v1/chat: synchronous chat response
 - POST /api/v1/chat/stream: SSE task completion events
 
-The current SSE endpoint sends task completion events. Token-level and graph-node
-progress streaming is a planned workflow enhancement.
+The SSE endpoint publishes graph-node progress events while LangGraph4j executes,
+then sends the durable task response and a done event. Token-level model streaming
+is not enabled yet.
 
 ## Current implemented scope
 
@@ -78,12 +79,20 @@ progress streaming is a planned workflow enhancement.
 - Four Spring AI read-only business tools: vehicle lookup, repair order lookup,
   parts search and maintenance-plan lookup.
 - Tenant-scoped MyBatis XML queries.
-- LlamaParse REST API adapter.
-- React chat workspace and CI build workflows.
+- LlamaParse ingestion into PostgreSQL document/chunk metadata and Milvus vectors.
+- DRAFT -> PUBLISHED -> REVOKED knowledge lifecycle with PostgreSQL tenant,
+  publication and effective-date checks after Milvus similarity search.
+- Bounded recent conversation history, durable PostgreSQL fallback and periodic
+  LLM-generated long-term summaries.
+- SSE graph-stage progress plus durable workflow.task_step lifecycle records.
+- React JWT login and SSE chat workspace with visible Agent progress.
+- CI build workflows for backend and frontend.
 
 Business write operations remain disabled. Appointment creation, order changes,
-inventory mutations, confirmation/resume and durable graph checkpointing are not
-yet enabled. JWT login, tenant scoping and role checks are implemented as the
+inventory mutations, explicit confirmation/resume, compensation and durable
+LangGraph checkpoint/replay are not yet enabled. RAG ingestion is a synchronous
+DRAFT pipeline; a production outbox/re-index worker is still needed to guarantee
+recovery from partial Milvus outages. JWT login, tenant scoping and role checks are implemented as the
 current IAM baseline; refresh-token rotation, password reset and production
 secret management remain deployment hardening tasks.
 
