@@ -66,4 +66,43 @@
         WHERE document_id = #{documentId}
         ORDER BY chunk_no ASC
     </select>
+    <select id="findDocumentForLifecycle"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentRow">
+        SELECT
+            d.id,
+            d.tenant_id AS "tenantId",
+            d.knowledge_base_id AS "knowledgeBaseId",
+            kb.domain,
+            d.version,
+            d.status,
+            d.index_status AS "indexStatus"
+        FROM knowledge.document d
+        JOIN knowledge.knowledge_base kb ON kb.id = d.knowledge_base_id
+        WHERE d.id = #{documentId}
+          AND d.tenant_id = #{tenantId}
+    </select>
+
+    <update id="updatePublicationStatus">
+        UPDATE knowledge.document
+        SET status = #{status},
+            published_at = CASE WHEN #{status} = 'PUBLISHED' THEN now() ELSE published_at END,
+            effective_from = CASE WHEN #{status} = 'PUBLISHED' THEN CURRENT_DATE ELSE effective_from END,
+            revoked_at = CASE WHEN #{status} = 'REVOKED' THEN now() ELSE revoked_at END,
+            revoked_reason = CASE WHEN #{status} = 'REVOKED' THEN #{reason} ELSE revoked_reason END
+        WHERE id = #{documentId}
+          AND tenant_id = #{tenantId}
+          AND status IN ('DRAFT', 'PUBLISHED')
+    </update>
+
+    <select id="findPublishedDocumentIds" resultType="java.util.UUID">
+        SELECT id
+        FROM knowledge.document
+        WHERE status = 'PUBLISHED'
+          AND (effective_from IS NULL OR effective_from &lt;= CURRENT_DATE)
+          AND (effective_to IS NULL OR effective_to &gt;= CURRENT_DATE)
+          AND id IN
+        <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">
+            #{documentId}
+        </foreach>
+    </select>
 </mapper>

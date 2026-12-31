@@ -8,6 +8,9 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -48,5 +51,37 @@ public class KnowledgeController {
             @RequestParam("version") @NotBlank @Size(max = 40) String version
     ) {
         return ingestionService.ingest(file, domain, version);
+    }
+
+    /**
+     * Publishes an indexed document for retrieval.
+     *
+     * @param documentId document UUID
+     * @return lifecycle result
+     * @implNote Called by POST /api/v1/knowledge/{documentId}/publish.
+     */
+    @PostMapping("/{documentId}/publish")
+    public KnowledgeLifecycleService.LifecycleResult publish(
+            @PathVariable UUID documentId,
+            KnowledgeLifecycleService lifecycleService
+    ) {
+        return lifecycleService.publish(documentId);
+    }
+
+    /**
+     * Revokes a previously published document.
+     *
+     * @param documentId document UUID
+     * @param reason operator-provided revocation reason
+     * @return lifecycle result
+     * @implNote Called by POST /api/v1/knowledge/{documentId}/revoke.
+     */
+    @PostMapping("/{documentId}/revoke")
+    public KnowledgeLifecycleService.LifecycleResult revoke(
+            @PathVariable UUID documentId,
+            @RequestParam("reason") @NotBlank @Size(max = 500) String reason,
+            KnowledgeLifecycleService lifecycleService
+    ) {
+        return lifecycleService.revoke(documentId, reason);
     }
 }

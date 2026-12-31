@@ -102,4 +102,43 @@ public interface KnowledgeMapper {
      * @implNote Called by future publish/revoke/re-index operations.
      */
     List<KnowledgeChunkRow> findChunksByDocumentId(@Param("documentId") UUID documentId);
+
+    /**
+     * Finds a document only when it belongs to the supplied tenant.
+     *
+     * @param documentId document UUID
+     * @param tenantId owning tenant UUID
+     * @return lifecycle projection, or null when the document is not owned by the tenant
+     * @implNote Called by KnowledgeLifecycleService before publish or revoke.
+     */
+    com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentRow findDocumentForLifecycle(
+            @Param("documentId") UUID documentId,
+            @Param("tenantId") UUID tenantId
+    );
+
+    /**
+     * Changes a document publication state within its owning tenant.
+     *
+     * @param documentId document UUID
+     * @param tenantId owning tenant UUID
+     * @param status PUBLISHED or REVOKED
+     * @param reason optional revocation reason
+     * @return number of updated rows
+     * @implNote Called by KnowledgeLifecycleService after lifecycle validation.
+     */
+    int updatePublicationStatus(
+            @Param("documentId") UUID documentId,
+            @Param("tenantId") UUID tenantId,
+            @Param("status") String status,
+            @Param("reason") String reason
+    );
+
+    /**
+     * Resolves which vector-search document IDs are currently published and effective.
+     *
+     * @param documentIds candidate document UUIDs returned by Milvus
+     * @return IDs whose database publication status and effective dates allow retrieval
+     * @implNote Called by KnowledgeRetrievalService after vector similarity search.
+     */
+    List<UUID> findPublishedDocumentIds(@Param("documentIds") List<UUID> documentIds);
 }

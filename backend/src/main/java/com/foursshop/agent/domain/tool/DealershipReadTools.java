@@ -1,6 +1,7 @@
 package com.foursshop.agent.domain.tool;
 
 import com.foursshop.agent.application.DealershipQueryService;
+import com.foursshop.agent.application.KnowledgeRetrievalService;
 import com.foursshop.agent.infrastructure.persistence.record.MaintenancePlanSummary;
 import com.foursshop.agent.infrastructure.persistence.record.PartSummary;
 import com.foursshop.agent.infrastructure.persistence.record.RepairOrderSummary;
@@ -21,6 +22,7 @@ import java.util.List;
 public class DealershipReadTools {
 
     private final DealershipQueryService queryService;
+    private final KnowledgeRetrievalService knowledgeRetrievalService;
 
     /**
      * Creates the tool adapter.
@@ -29,8 +31,12 @@ public class DealershipReadTools {
      * @implNote Called by Spring dependency injection. The instance is passed
      *           explicitly to ChatClient for the selected chat request.
      */
-    public DealershipReadTools(DealershipQueryService queryService) {
+    public DealershipReadTools(
+            DealershipQueryService queryService,
+            KnowledgeRetrievalService knowledgeRetrievalService
+    ) {
         this.queryService = queryService;
+        this.knowledgeRetrievalService = knowledgeRetrievalService;
     }
 
     /**
@@ -97,5 +103,23 @@ public class DealershipReadTools {
             @ToolParam(description = "当前车辆里程，单位公里") int mileageKm
     ) {
         return queryService.findMaintenancePlans(modelCode, mileageKm);
+    }
+
+    /**
+     * Retrieves published dealership knowledge from the tenant's Milvus index.
+     *
+     * @param query natural-language question
+     * @param domain business domain such as AFTER_SALES or VEHICLE
+     * @return source-grounded knowledge passages with document/version references
+     * @implNote Called by Spring AI when the model selects knowledge_search.
+     */
+    @Tool(name = "knowledge_search",
+            description = "只检索当前租户已发布且在有效期内的企业知识库内容。返回内容包含来源文档和版本。")
+    public List<KnowledgeRetrievalService.KnowledgeHit> searchKnowledge(
+            @ToolParam(description = "需要检索的自然语言问题") String query,
+            @ToolParam(description = "业务领域，例如 AFTER_SALES、VEHICLE、SALES；不确定时传 GENERAL",
+                    required = false) String domain
+    ) {
+        return knowledgeRetrievalService.search(query, domain, 5);
     }
 }
