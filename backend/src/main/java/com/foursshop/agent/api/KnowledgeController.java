@@ -1,37 +1,44 @@
 package com.foursshop.agent.api;
 
 import com.foursshop.agent.application.DocumentIngestionService;
+import com.foursshop.agent.application.KnowledgeLifecycleService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import java.util.UUID;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.UUID;
+
 /**
- * HTTP endpoints for parsing and ingesting knowledge documents.
+ * HTTP endpoints for parsing, ingesting and governing knowledge documents.
  */
 @RestController
 @RequestMapping("/api/v1/knowledge")
 public class KnowledgeController {
 
     private final DocumentIngestionService ingestionService;
+    private final KnowledgeLifecycleService lifecycleService;
 
     /**
-     * Creates the controller.
+     * Creates the controller with ingestion and lifecycle use cases.
      *
-     * @param ingestionService application service for parse and ingestion workflow
+     * @param ingestionService document parsing and chunk-ingestion service
+     * @param lifecycleService publication and revocation service
      * @implNote Called by Spring dependency injection at application startup.
      */
-    public KnowledgeController(DocumentIngestionService ingestionService) {
+    public KnowledgeController(
+            DocumentIngestionService ingestionService,
+            KnowledgeLifecycleService lifecycleService
+    ) {
         this.ingestionService = ingestionService;
+        this.lifecycleService = lifecycleService;
     }
 
     /**
@@ -58,13 +65,11 @@ public class KnowledgeController {
      *
      * @param documentId document UUID
      * @return lifecycle result
-     * @implNote Called by POST /api/v1/knowledge/{documentId}/publish.
+     * @implNote Called by Spring MVC for POST /api/v1/knowledge/{documentId}/publish.
+     *           Delegates to KnowledgeLifecycleService.publish.
      */
     @PostMapping("/{documentId}/publish")
-    public KnowledgeLifecycleService.LifecycleResult publish(
-            @PathVariable UUID documentId,
-            KnowledgeLifecycleService lifecycleService
-    ) {
+    public KnowledgeLifecycleService.LifecycleResult publish(@PathVariable UUID documentId) {
         return lifecycleService.publish(documentId);
     }
 
@@ -74,13 +79,13 @@ public class KnowledgeController {
      * @param documentId document UUID
      * @param reason operator-provided revocation reason
      * @return lifecycle result
-     * @implNote Called by POST /api/v1/knowledge/{documentId}/revoke.
+     * @implNote Called by Spring MVC for POST /api/v1/knowledge/{documentId}/revoke.
+     *           Delegates to KnowledgeLifecycleService.revoke.
      */
     @PostMapping("/{documentId}/revoke")
     public KnowledgeLifecycleService.LifecycleResult revoke(
             @PathVariable UUID documentId,
-            @RequestParam("reason") @NotBlank @Size(max = 500) String reason,
-            KnowledgeLifecycleService lifecycleService
+            @RequestParam("reason") @NotBlank @Size(max = 500) String reason
     ) {
         return lifecycleService.revoke(documentId, reason);
     }
