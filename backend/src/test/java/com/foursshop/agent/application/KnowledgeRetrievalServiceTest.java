@@ -112,6 +112,10 @@ class KnowledgeRetrievalServiceTest {
         assertEquals(1, result.size());
         assertEquals("Official Maintenance Manual", result.getFirst().title());
         assertEquals("2026.1", result.getFirst().version());
+        assertEquals(
+                List.of("Official Maintenance Manual（版本 2026.1，文档ID " + documentId + "）"),
+                KnowledgeCitationContext.consume()
+        );
         verify(knowledgeMapper).findPublishedSources(
                 authenticatedUser.tenantId(), knowledgeBaseId, List.of(documentId));
     }
