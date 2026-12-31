@@ -95,6 +95,7 @@ is not enabled yet.
 - Tenant-scoped MyBatis XML queries.
 - LlamaParse ingestion into PostgreSQL document/chunk metadata and Milvus vectors.
 - Audit events for knowledge ingestion, publication and revocation.
+- RAG source citations propagated into ChatResponse and displayed below assistant answers.
 - DRAFT -> PUBLISHED -> REVOKED knowledge lifecycle with PostgreSQL tenant,
   publication and effective-date checks after Milvus similarity search.
 - Bounded recent conversation history, durable PostgreSQL fallback and periodic
