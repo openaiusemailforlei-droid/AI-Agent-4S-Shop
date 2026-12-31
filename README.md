@@ -20,7 +20,17 @@ Enterprise-oriented Java AI assistant for 4S dealership pre-sales and after-sale
 docker compose up -d
 ```
 
-PostgreSQL executes initialization scripts in filename order:
+PostgreSQL executes initialization scripts in filename order on the first database
+initialization. If you already created the local database before adding a new
+migration, reset the local development volume to apply the full current schema
+(this deletes only the local demo database):
+
+```bash
+docker compose down -v
+docker compose up -d
+``
+
+Initialization scripts run in this order:
 
 - 001_schema.sql: base schemas and core business tables
 - 002_agent_capabilities_and_execution.sql: Skill/tool catalogue, workflow execution and knowledge chunks
