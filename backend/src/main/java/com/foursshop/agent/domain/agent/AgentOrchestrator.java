@@ -5,84 +5,147 @@ import com.foursshop.agent.application.dto.ChatResponse;
 import com.foursshop.agent.domain.skill.SkillDefinition;
 import com.foursshop.agent.domain.skill.SkillRegistry;
 import com.foursshop.agent.domain.tool.DealershipReadTools;
+import com.foursshop.agent.security.AuthenticatedUserContext;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 
 import static org.bsc.langgraph4j.StateGraph.END;
 import static org.bsc.langgraph4j.StateGraph.START;
 
 /**
- * Single-Agent LangGraph4j orchestration boundary.
+ * Single-Agent LangGraph4j workflow for dealership pre-sales and after-sales tasks.
  *
- * <p>The graph currently performs intent/Skill recognition, a read-only policy
- * checkpoint and answer synthesis. Spring AI tools are explicitly attached to
- * the model request; write tools are not registered.</p>
+ * <p>The graph uses explicit intent, parameter, clarification, authorization,
+ * execution and result-validation stages. Business writes are not registered.</p>
  */
 @Component
 public class AgentOrchestrator {
+
+    private static final Pattern VIN_PATTERN = Pattern.compile(
+            "(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|DEMO-VIN-[A-Z0-9]+");
+    private static final Pattern PLATE_PATTERN = Pattern.compile(
+            "[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][A-Z0-9]{5}");
+    private static final Pattern MODEL_YEAR_PATTERN = Pattern.compile(
+            "(?i)[A-Z][A-Z0-9]+-20\\d{2}|[\\p{IsHan}]{2,8}.*20\\d{2}");
+    private static final Pattern MILEAGE_PATTERN = Pattern.compile(
+            "(?i)\\d{1,7}\\s*(公里|km|千公里)");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("1[3-9]\\d{9}");
 
     private final StateGraph<AgentState> graph;
     private final ChatClient chatClient;
     private final DealershipReadTools dealershipReadTools;
 
     /**
-     * Builds the LangGraph4j graph and stores optional model/tool dependencies.
+     * Builds the LangGraph4j graph and stores model, Skill, tool and security dependencies.
      *
      * @param chatClients optional Spring AI ChatClient provider
      * @param skillRegistry PostgreSQL-backed Skill catalogue
-     * @param dealershipReadTools read-only business query tools
+     * @param dealershipReadTools read-only dealership tools
+     * @param userContext verified JWT principal accessor
      * @throws GraphStateException when the graph definition is invalid
      * @implNote Called by Spring dependency injection during application startup.
      */
     public AgentOrchestrator(
             ObjectProvider<ChatClient> chatClients,
             SkillRegistry skillRegistry,
-            DealershipReadTools dealershipReadTools
+            DealershipReadTools dealershipReadTools,
+            AuthenticatedUserContext userContext
     ) throws GraphStateException {
         this.chatClient = chatClients.getIfAvailable();
         this.dealershipReadTools = dealershipReadTools;
 
         graph = new StateGraph<>(AgentState::new)
-                .addNode("understand", (state, config) -> {
+                .addNode("intent_recognition", (state, config) -> {
                     SkillDefinition skill = skillRegistry.resolve(
                             state.text(AgentState.USER_MESSAGE)).orElse(null);
-                    String domain = skill == null ? "GENERAL" : skill.domain();
 
                     return CompletableFuture.completedFuture(Map.of(
-                            AgentState.INTENT, domain,
-                            "skillId", skill == null ? "general" : skill.id(),
-                            "skillDescription", skill == null ? "一般咨询" : skill.description()
+                            AgentState.INTENT, skill == null ? "GENERAL" : skill.domain(),
+                            AgentState.SKILL_ID, skill == null ? "general" : skill.id(),
+                            AgentState.SKILL_DESCRIPTION, skill == null ? "一般咨询" : skill.description(),
+                            AgentState.REQUIRED_FIELDS, skill == null
+                                    ? "" : String.join("|", skill.requiredFields())
                     ));
                 })
-                .addNode("policy", (state, config) ->
-                        CompletableFuture.completedFuture(Map.of("policyStatus", "READ_ONLY")))
-                .addNode("respond", (state, config) ->
-                        CompletableFuture.completedFuture(Map.of(
-                                AgentState.ANSWER, composeAnswer(state))))
-                .addEdge(START, "understand")
-                .addEdge("understand", "policy")
-                .addEdge("policy", "respond")
-                .addEdge("respond", END);
+                .addNode("parameter_validation", (state, config) -> {
+                    List<String> missing = findMissingFields(
+                            state.text(AgentState.REQUIRED_FIELDS),
+                            state.text(AgentState.USER_MESSAGE));
+                    return CompletableFuture.completedFuture(Map.of(
+                            AgentState.MISSING_FIELDS, missing,
+                            AgentState.NEEDS_USER_INPUT, !missing.isEmpty()
+                    ));
+                })
+                .addNode("ask_user", (state, config) -> {
+                    if (!Boolean.parseBoolean(state.text(AgentState.NEEDS_USER_INPUT))) {
+                        return CompletableFuture.completedFuture(Map.of());
+                    }
+                    return CompletableFuture.completedFuture(Map.of(
+                            AgentState.ANSWER, buildClarificationQuestion(
+                                    state.stringList(AgentState.MISSING_FIELDS))
+                    ));
+                })
+                .addNode("authorization", (state, config) -> {
+                    // The user identity and tenant are sourced from a verified JWT principal.
+                    userContext.requireUser();
+                    return CompletableFuture.completedFuture(Map.of(
+                            AgentState.AUTHORIZATION_STATUS, "AUTHORIZED_READ_ONLY"
+                    ));
+                })
+                .addNode("workflow_execution", (state, config) -> {
+                    if (Boolean.parseBoolean(state.text(AgentState.NEEDS_USER_INPUT))) {
+                        return CompletableFuture.completedFuture(Map.of());
+                    }
+                    return CompletableFuture.completedFuture(Map.of(
+                            AgentState.ANSWER, composeAnswer(state)
+                    ));
+                })
+                .addNode("result_validation", (state, config) -> {
+                    String answer = state.text(AgentState.ANSWER);
+                    if (answer.isBlank()) {
+                        answer = "当前无法生成可靠答复，请补充信息或稍后重试。";
+                    }
+                    return CompletableFuture.completedFuture(Map.of(
+                            AgentState.ANSWER, answer,
+                            AgentState.RESULT_VALIDATION, "PASSED",
+                            AgentState.TASK_STATUS,
+                            Boolean.parseBoolean(state.text(AgentState.NEEDS_USER_INPUT))
+                                    ? "WAITING_USER_INPUT" : "COMPLETED"
+                    ));
+                })
+                .addNode("completed", (state, config) ->
+                        CompletableFuture.completedFuture(Map.of("graphCompleted", true)))
+                .addEdge(START, "intent_recognition")
+                .addEdge("intent_recognition", "parameter_validation")
+                .addEdge("parameter_validation", "ask_user")
+                .addEdge("ask_user", "authorization")
+                .addEdge("authorization", "workflow_execution")
+                .addEdge("workflow_execution", "result_validation")
+                .addEdge("result_validation", "completed")
+                .addEdge("completed", END);
     }
 
     /**
-     * Invokes the compiled Agent graph for one user message.
+     * Invokes the complete Agent workflow for one user message.
      *
      * @param request validated chat request
      * @param summary durable long-term conversation summary
      * @param recentHistory bounded recent conversation turns
-     * @return response containing answer, recognized intent and provisional task ID
+     * @return response with task status, answer and recognized intent
      * @throws IllegalStateException when graph execution fails
-     * @implNote Called by {@code ChatApplicationService.chat} after the user message
-     *           and workflow task have been persisted.
+     * @implNote Called by ChatApplicationService.chat after the user message and task
+     *           have been persisted. WAITING_USER_INPUT is returned when required
+     *           business fields are missing.
      */
     public ChatResponse run(ChatRequest request, String summary, String recentHistory) {
         try {
@@ -96,7 +159,7 @@ public class AgentOrchestrator {
             return new ChatResponse(
                     request.sessionId(),
                     UUID.randomUUID().toString(),
-                    "COMPLETED",
+                    state.text(AgentState.TASK_STATUS),
                     state.text(AgentState.ANSWER),
                     state.text(AgentState.INTENT),
                     List.of()
@@ -107,17 +170,94 @@ public class AgentOrchestrator {
     }
 
     /**
-     * Generates a response with the selected Skill and read-only business tools.
+     * Determines which required fields are absent from the current user message.
      *
-     * @param state current LangGraph4j state after intent recognition and policy check
+     * @param requiredFields pipe-delimited Skill field identifiers
+     * @param message current user message
+     * @return user-facing field labels that must be clarified
+     * @implNote Called by the parameter_validation graph node.
+     */
+    private List<String> findMissingFields(String requiredFields, String message) {
+        List<String> missing = new ArrayList<>();
+        if (requiredFields.isBlank()) {
+            return missing;
+        }
+
+        for (String field : requiredFields.split("\\|")) {
+            boolean present = switch (field) {
+                case "vin_or_plate" -> hasVinOrPlate(message);
+                case "model_code" -> MODEL_YEAR_PATTERN.matcher(message).find();
+                case "mileage_km" -> MILEAGE_PATTERN.matcher(message).find();
+                case "preferred_time" -> hasPreferredTime(message);
+                case "customer_identifier" -> PHONE_PATTERN.matcher(message).find()
+                        || message.matches("(?is).*CUST-[A-Z0-9-]+.*");
+                case "part_name_or_no" -> message.matches(
+                        "(?is).*(机油|滤清器|刹车片|火花塞|蓄电池|DEMO-[A-Z0-9-]+).*");
+                default -> true;
+            };
+            if (!present) {
+                missing.add(field);
+            }
+        }
+        return List.copyOf(missing);
+    }
+
+    /**
+     * Checks whether the message contains a recognizable VIN or registration plate.
+     *
+     * @param message current user message
+     * @return true when a VIN or plate pattern is present
+     * @implNote Called by findMissingFields for vehicle-related Skills.
+     */
+    private boolean hasVinOrPlate(String message) {
+        return VIN_PATTERN.matcher(message).find() || PLATE_PATTERN.matcher(message).find();
+    }
+
+    /**
+     * Checks whether the message contains a concrete date or relative appointment time.
+     *
+     * @param message current user message
+     * @return true when an appointment time expression is present
+     * @implNote Called by findMissingFields for the test-drive Skill.
+     */
+    private boolean hasPreferredTime(String message) {
+        return message.matches("(?is).*(今天|明天|后天|本周|下周|周[一二三四五六日天]|20\\d{2}[-年/]).*");
+    }
+
+    /**
+     * Builds a concise clarification question from missing required fields.
+     *
+     * @param missingFields field identifiers returned by parameter validation
+     * @return Chinese clarification question
+     * @implNote Called by the ask_user graph node when the graph cannot safely execute.
+     */
+    private String buildClarificationQuestion(List<String> missingFields) {
+        List<String> labels = missingFields.stream().map(field -> switch (field) {
+            case "vin_or_plate" -> "车辆 VIN 或车牌号";
+            case "model_code" -> "车型及年款";
+            case "mileage_km" -> "当前行驶里程（公里）";
+            case "preferred_time" -> "希望试驾的日期/时间";
+            case "customer_identifier" -> "客户编号或登记手机号";
+            case "part_name_or_no" -> "配件名称或配件编号";
+            default -> field;
+        }).toList();
+
+        return "为了准确查询并避免使用错误车辆或业务信息，请您补充：" +
+                String.join("、", labels) + "。";
+    }
+
+    /**
+     * Generates a response with selected Skill context and read-only business tools.
+     *
+     * @param state graph state after intent, parameter and authorization checks
      * @return model answer or deterministic fallback when no model is configured
-     * @implNote Called only by the LangGraph4j {@code respond} node. Spring AI
-     *           executes a selected @Tool method and feeds its result back to the model.
+     * @implNote Called only by the workflow_execution graph node. Spring AI invokes
+     *           selected @Tool methods and feeds their results back to the model.
      */
     private String composeAnswer(AgentState state) {
         if (chatClient == null) {
-            return "我已收到您的需求。已匹配能力：" + state.text("skillId")
-                    + "（" + state.text("skillDescription")
+            return "我已收到您的需求。已匹配能力：" + state.text(AgentState.SKILL_ID)
+                    + "（" + state.text(AgentState.SKILL_DESCRIPTION)
                     + "）。当前未配置模型 API Key，暂时无法执行智能业务查询。";
         }
 
@@ -125,25 +265,25 @@ public class AgentOrchestrator {
             return chatClient.prompt()
                     .system("""
                             你是专业的汽车4S店售前售后服务助手。
-                            只能依据用户输入和工具返回的真实数据回答。
-                            你可以使用本次请求提供的只读车辆、维修工单、配件库存和保养计划工具。
+                            只能依据用户输入、历史上下文和工具返回的真实数据回答。
+                            你可以使用只读车辆、维修工单、配件库存、保养计划和企业知识库工具。
                             不得编造库存、价格、预约时段、维修结论或业务记录。
                             数据库库存数量只是查询时的记录，不代表已锁定或实时可售。
                             当前没有任何写操作工具；不得声称已创建预约、订单或修改业务数据。
-                            如缺少 VIN、车牌、车型代码或里程，应先询问用户补充。
-                            用中文回答，并区分数据库事实与一般性建议。
+                            如缺少关键标识，必须先向用户询问，不得自行猜测 VIN、车牌、车型年款或里程。
+                            用中文回答，并区分数据库事实、知识库引用与一般性建议。
                             """)
-                    .user("长期会话摘要：\\n" + state.text(AgentState.SUMMARY)
-                            + "\\n近期对话：\\n" + state.text(AgentState.HISTORY)
-                            + "\\n匹配技能：" + state.text("skillId")
-                            + "；技能说明：" + state.text("skillDescription")
+                    .user("长期会话摘要：\n" + state.text(AgentState.SUMMARY)
+                            + "\n近期对话：\n" + state.text(AgentState.HISTORY)
+                            + "\n匹配技能：" + state.text(AgentState.SKILL_ID)
+                            + "；技能说明：" + state.text(AgentState.SKILL_DESCRIPTION)
                             + "；业务分类：" + state.text(AgentState.INTENT)
-                            + "\\n客户当前问题：" + state.text(AgentState.USER_MESSAGE))
+                            + "\n客户当前问题：" + state.text(AgentState.USER_MESSAGE))
                     .tools(dealershipReadTools)
                     .call()
                     .content();
         } catch (RuntimeException exception) {
-            return "智能服务暂时无法完成查询。已匹配能力：" + state.text("skillId")
+            return "智能服务暂时无法完成查询。已匹配能力：" + state.text(AgentState.SKILL_ID)
                     + "，请稍后重试或联系服务顾问。";
         }
     }

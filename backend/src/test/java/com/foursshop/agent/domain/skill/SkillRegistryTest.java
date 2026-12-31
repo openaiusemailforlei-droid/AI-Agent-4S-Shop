@@ -14,8 +14,8 @@ class SkillRegistryTest {
     void resolveShouldSelectMostSpecificSkill() {
         SkillMapper mapper = mock(SkillMapper.class);
         when(mapper.findEnabledSkills()).thenReturn(List.of(
-                new SkillRow("vehicle-sales", "SALES", "车型咨询", "车|车型|买车", "vehicle.search"),
-                new SkillRow("test-drive", "SALES", "试驾预约", "试驾|预约试驾", "test-drive.availability")
+                new SkillRow("vehicle-sales", "SALES", "车型咨询", "车|车型|买车", "vehicle.search", ""),
+                new SkillRow("test-drive", "SALES", "试驾预约", "试驾|预约试驾", "test-drive.availability", "model_code|preferred_time")
         ));
         SkillRegistry registry = new SkillRegistry(mapper);
         assertEquals("test-drive", registry.resolve("我想预约试驾").orElseThrow().id());

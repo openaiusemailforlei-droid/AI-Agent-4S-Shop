@@ -83,7 +83,8 @@ public class SkillRegistry {
                 row.domain(),
                 row.description(),
                 splitPipeDelimited(row.triggerTermsPipeDelimited()),
-                splitPipeDelimited(row.toolNamesPipeDelimited())
+                splitPipeDelimited(row.toolNamesPipeDelimited()),
+                splitPipeDelimited(row.requiredFieldsPipeDelimited())
         );
     }
 

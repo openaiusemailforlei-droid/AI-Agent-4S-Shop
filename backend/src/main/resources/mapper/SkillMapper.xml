@@ -11,7 +11,8 @@
             domain,
             description,
             trigger_terms AS "triggerTermsPipeDelimited",
-            tool_names AS "toolNamesPipeDelimited"
+            tool_names AS "toolNamesPipeDelimited",
+            required_fields AS "requiredFieldsPipeDelimited"
         FROM agent.skill_definition
         WHERE enabled = TRUE
         ORDER BY priority ASC, skill_code ASC

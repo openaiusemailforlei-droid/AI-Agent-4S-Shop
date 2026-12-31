@@ -1,12 +1,10 @@
 package com.foursshop.agent.domain.agent;
 
+import java.util.List;
 import java.util.Map;
 
 /**
  * Typed state shared by all LangGraph4j nodes in the dealership Agent graph.
- *
- * <p>State keys are constants to avoid accidental spelling differences between
- * node implementations.</p>
  */
 public class AgentState extends org.bsc.langgraph4j.state.AgentState {
 
@@ -16,6 +14,14 @@ public class AgentState extends org.bsc.langgraph4j.state.AgentState {
     public static final String SESSION_ID = "sessionId";
     public static final String SUMMARY = "summary";
     public static final String HISTORY = "history";
+    public static final String SKILL_ID = "skillId";
+    public static final String SKILL_DESCRIPTION = "skillDescription";
+    public static final String REQUIRED_FIELDS = "requiredFields";
+    public static final String MISSING_FIELDS = "missingFields";
+    public static final String NEEDS_USER_INPUT = "needsUserInput";
+    public static final String AUTHORIZATION_STATUS = "authorizationStatus";
+    public static final String RESULT_VALIDATION = "resultValidation";
+    public static final String TASK_STATUS = "taskStatus";
 
     /**
      * Creates the graph state from the initial node input map.
@@ -36,5 +42,20 @@ public class AgentState extends org.bsc.langgraph4j.state.AgentState {
      */
     public String text(String key) {
         return String.valueOf(value(key).orElse(""));
+    }
+
+    /**
+     * Reads a state value as a string list without unchecked casts at call sites.
+     *
+     * @param key state key constant
+     * @return immutable string list, or an empty list when absent
+     * @implNote Called by the ask_user graph node for missing-field clarification.
+     */
+    public List<String> stringList(String key) {
+        Object raw = value(key).orElse(List.of());
+        if (!(raw instanceof List<?> values)) {
+            return List.of();
+        }
+        return values.stream().map(Object::toString).toList();
     }
 }
