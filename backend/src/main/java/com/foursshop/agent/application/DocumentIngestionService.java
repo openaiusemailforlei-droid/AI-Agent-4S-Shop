@@ -131,15 +131,19 @@ public class DocumentIngestionService {
             }
 
             // The same UUID links PostgreSQL chunk metadata to the Milvus vector record.
-            vectorDocuments.add(new Document(chunkId.toString(), content, Map.of(
-                    "tenant_id", tenantId.toString(),
-                    "knowledge_base_id", knowledgeBaseId.toString(),
-                    "document_id", documentId.toString(),
-                    "domain", domain.trim().toUpperCase(),
-                    "version", version.trim(),
-                    "chunk_no", chunkNo,
-                    "publication_status", "DRAFT"
-            ), chunkId.toString()));
+            vectorDocuments.add(Document.builder()
+                    .id(chunkId.toString())
+                    .text(content)
+                    .metadata(Map.of(
+                            "tenant_id", tenantId.toString(),
+                            "knowledge_base_id", knowledgeBaseId.toString(),
+                            "document_id", documentId.toString(),
+                            "domain", domain.trim().toUpperCase(),
+                            "version", version.trim(),
+                            "chunk_no", chunkNo,
+                            "publication_status", "DRAFT"
+                    ))
+                    .build());
         }
 
         String indexStatus = indexVectors(vectorDocuments);
