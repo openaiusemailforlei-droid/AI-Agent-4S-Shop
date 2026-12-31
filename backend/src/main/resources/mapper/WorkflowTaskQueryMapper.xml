@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.WorkflowTaskQueryMapper">
+
+    <!-- Session ownership prevents one user from reading another user's task history. -->
+    <select id="findRecentTasks"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.WorkflowTaskSummary">
+        SELECT
+            t.id AS "taskId",
+            t.task_type AS "taskType",
+            t.status,
+            t.input_json -&gt;&gt; 'message' AS message,
+            t.result_json -&gt;&gt; 'answer' AS answer,
+            t.error_message AS "errorMessage",
+            t.created_at AS "createdAt",
+            t.updated_at AS "updatedAt"
+        FROM workflow.task t
+        JOIN agent.conversation_session s
+          ON s.id = t.session_id
+         AND s.tenant_id = t.tenant_id
+         AND s.user_id = #{userId}
+        WHERE t.tenant_id = #{tenantId}
+        ORDER BY t.created_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>
