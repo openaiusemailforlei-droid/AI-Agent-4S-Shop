@@ -66,7 +66,7 @@ public class WorkflowHandoffService {
     }
 
     /**
-     * Moves a currently running user-owned task to the human assistance queue.
+     * Moves an eligible user-owned task to the human assistance queue.
      *
      * @param taskId task UUID from the URL
      * @param request validated reason code
