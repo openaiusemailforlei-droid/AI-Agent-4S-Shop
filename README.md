@@ -27,6 +27,7 @@ PostgreSQL executes initialization scripts in filename order:
 - 003_demo_business_data.sql: synthetic customer, vehicle, repair order, part and maintenance data
 - 004_knowledge_index_status.sql: document indexing lifecycle fields
 - 005_demo_login.sql: local demo login account and roles
+- 006_skill_required_fields.sql: required-field metadata for Agent clarification
 
 All sample records belong to the synthetic DEMO-4S tenant.
 

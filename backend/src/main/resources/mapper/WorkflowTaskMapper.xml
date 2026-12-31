@@ -55,4 +55,13 @@
         WHERE id = #{taskId}
           AND status = 'RUNNING'
     </update>
+    <update id="waitForUserInput">
+        UPDATE workflow.task
+        SET status = 'WAITING_USER_INPUT',
+            result_json = jsonb_build_object('question', #{question}),
+            error_message = NULL,
+            updated_at = now()
+        WHERE id = #{taskId}
+          AND status = 'RUNNING'
+    </update>
 </mapper>

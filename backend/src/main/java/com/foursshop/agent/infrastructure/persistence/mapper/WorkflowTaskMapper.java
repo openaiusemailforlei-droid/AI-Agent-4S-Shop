@@ -63,4 +63,18 @@ public interface WorkflowTaskMapper {
             @Param("taskId") UUID taskId,
             @Param("errorCode") String errorCode
     );
+
+    /**
+     * Pauses a task while required user information is being collected.
+     *
+     * @param taskId workflow task UUID
+     * @param question clarification question shown to the user
+     * @return number of updated rows; normally 1
+     * @implNote Called by ChatApplicationService when the graph returns
+     *           WAITING_USER_INPUT instead of completing business execution.
+     */
+    int waitForUserInput(
+            @Param("taskId") UUID taskId,
+            @Param("question") String question
+    );
 }

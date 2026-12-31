@@ -93,7 +93,7 @@ public class ChatApplicationService {
             // Persist the assistant message before closing the task lifecycle.
             persistMessage(sessionId, user, "ASSISTANT", graphResponse.answer());
             appendCacheSafely(sessionId.toString(), "ASSISTANT", graphResponse.answer());
-            completeTask(taskId, graphResponse.answer(), graphResponse.intent());
+            completeTask(taskId, graphResponse);
             refreshSummaryWhenRequired(sessionId);
 
             return new ChatResponse(
@@ -170,10 +170,16 @@ public class ChatApplicationService {
      * @throws IllegalStateException when the task is not in RUNNING state
      * @implNote Called by chat after the answer message is durable.
      */
-    private void completeTask(UUID taskId, String answer, String intent) {
-        int rows = workflowTaskMapper.completeTask(taskId, answer, intent);
+    private void completeTask(UUID taskId, ChatResponse response) {
+        int rows;
+        if ("WAITING_USER_INPUT".equals(response.status())) {
+            rows = workflowTaskMapper.waitForUserInput(taskId, response.answer());
+        } else {
+            rows = workflowTaskMapper.completeTask(
+                    taskId, response.answer(), response.intent());
+        }
         if (rows != 1) {
-            throw new IllegalStateException("Workflow task could not transition to COMPLETED.");
+            throw new IllegalStateException("Workflow task status could not be updated.");
         }
     }
 
