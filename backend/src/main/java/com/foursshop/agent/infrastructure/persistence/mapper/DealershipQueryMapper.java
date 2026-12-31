@@ -35,6 +35,22 @@ public interface DealershipQueryMapper {
     );
 
     /**
+     * Searches the tenant's pre-sales vehicle model catalogue.
+     *
+     * @param tenantId owning tenant UUID
+     * @param keyword model, brand, body style or feature keyword
+     * @param limit maximum result count
+     * @return matching vehicle model catalogue entries
+     * @implNote Called by DealershipQueryService.searchVehicleModels.
+     */
+    List<com.foursshop.agent.infrastructure.persistence.record.VehicleModelSummary>
+    searchVehicleModels(
+            @Param("tenantId") UUID tenantId,
+            @Param("keyword") String keyword,
+            @Param("limit") int limit
+    );
+
+    /**
      * Searches repair orders by order number, VIN or plate number.
      *
      * @param tenantId owning tenant UUID

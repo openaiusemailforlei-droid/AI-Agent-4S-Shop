@@ -317,6 +317,22 @@ public class AgentOrchestrator {
         String skillId = state.text(AgentState.SKILL_ID);
 
         return switch (skillId) {
+            case "vehicle-sales" -> {
+                String keyword = extractVehicleModelKeyword(message);
+                var models = dealershipReadTools.searchVehicleModels(keyword);
+                if (models.isEmpty()) {
+                    yield "当前门店车型目录中没有找到匹配车型。您可以提供品牌、车型名称或车身类型重新查询。";
+                }
+                yield models.stream().map(model ->
+                        model.brand() + " " + model.modelName() + "（" + model.modelYear() + "）"
+                                + "\\n配置：" + model.trimName()
+                                + "\\n车型代码：" + model.modelCode()
+                                + "\\n车身类型：" + model.bodyStyle()
+                                + "\\n动力类型：" + model.fuelType()
+                                + "\\n座位数：" + model.seatingCapacity()
+                                + "\\n配置摘要：" + model.featureSummary()
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
             case "vehicle-profile" -> {
                 String identifier = extractVehicleIdentifier(message);
                 if (identifier.isBlank()) {
@@ -416,6 +432,25 @@ public class AgentOrchestrator {
         }
         Matcher plateMatcher = PLATE_PATTERN.matcher(message);
         return plateMatcher.find() ? plateMatcher.group() : "";
+    }
+
+    /**
+     * Extracts a concise vehicle catalogue keyword from a pre-sales request.
+     *
+     * @param message current user message
+     * @return recognized model, brand or body-style keyword; otherwise trimmed message
+     * @implNote Called by the offline vehicle-sales fallback branch.
+     */
+    private String extractVehicleModelKeyword(String message) {
+        for (String keyword : List.of(
+                "凯美瑞", "卡罗拉", "RAV4", "汉兰达", "SUV", "轿车",
+                "Toyota", "丰田", "混合动力", "新能源"
+        )) {
+            if (message.toLowerCase().contains(keyword.toLowerCase())) {
+                return keyword;
+            }
+        }
+        return message.trim();
     }
 
     /**

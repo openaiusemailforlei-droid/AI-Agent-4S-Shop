@@ -26,6 +26,32 @@
         LIMIT #{limit}
     </select>
 
+    <select id="searchVehicleModels"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.VehicleModelSummary">
+        SELECT
+            model_code AS "modelCode",
+            brand,
+            model_name AS "modelName",
+            model_year AS "modelYear",
+            trim_name AS "trimName",
+            body_style AS "bodyStyle",
+            fuel_type AS "fuelType",
+            seating_capacity AS "seatingCapacity",
+            feature_summary AS "featureSummary"
+        FROM sales.vehicle_model_catalog
+        WHERE tenant_id = #{tenantId}
+          AND status = 'ACTIVE'
+          AND (
+              model_code ILIKE CONCAT('%', #{keyword}, '%')
+              OR brand ILIKE CONCAT('%', #{keyword}, '%')
+              OR model_name ILIKE CONCAT('%', #{keyword}, '%')
+              OR body_style ILIKE CONCAT('%', #{keyword}, '%')
+              OR feature_summary ILIKE CONCAT('%', #{keyword}, '%')
+          )
+        ORDER BY model_year DESC, model_name ASC
+        LIMIT #{limit}
+    </select>
+
     <select id="searchRepairOrders"
             resultType="com.foursshop.agent.infrastructure.persistence.record.RepairOrderSummary">
         SELECT

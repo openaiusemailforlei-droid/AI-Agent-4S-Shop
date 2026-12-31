@@ -60,6 +60,22 @@ public class DealershipQueryService {
     }
 
     /**
+     * Searches the pre-sales vehicle model catalogue.
+     *
+     * @param keyword model, brand, body style or feature keyword
+     * @param requestedLimit requested maximum number of rows
+     * @return matching active model catalogue entries
+     * @implNote Called by DealershipReadTools.searchVehicleModels and the
+     *           no-model Agent fallback for vehicle-sales intent.
+     */
+    public List<com.foursshop.agent.infrastructure.persistence.record.VehicleModelSummary>
+    searchVehicleModels(String keyword, int requestedLimit) {
+        userContext.requireAnyRole("SALES_ADVISOR", "STORE_MANAGER", "GROUP_ADMIN", "CUSTOMER");
+        return queryMapper.searchVehicleModels(
+                resolveTenantId(), requireKeyword(keyword), normalizeLimit(requestedLimit));
+    }
+
+    /**
      * Searches repair order status and diagnosis information after role validation.
      *
      * @param keyword repair order number, VIN or plate fragment

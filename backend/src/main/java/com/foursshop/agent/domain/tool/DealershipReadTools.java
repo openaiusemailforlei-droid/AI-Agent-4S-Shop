@@ -56,6 +56,23 @@ public class DealershipReadTools {
     }
 
     /**
+     * Searches the pre-sales vehicle catalogue by model, brand or feature.
+     *
+     * @param keyword search keyword selected from the customer request
+     * @return matching active model configurations
+     * @implNote Called by Spring AI when the model selects vehicle_model_search,
+     *           or directly by the deterministic fallback when no model is configured.
+     */
+    @Tool(name = "vehicle_model_search",
+            description = "只读查询当前门店已启用的车型目录、年款、配置、动力类型和座位数；不提供实时价格或库存承诺。")
+    public List<com.foursshop.agent.infrastructure.persistence.record.VehicleModelSummary>
+    searchVehicleModels(
+            @ToolParam(description = "车型名称、品牌、车身类型或特征关键词") String keyword
+    ) {
+        return queryService.searchVehicleModels(keyword, 10);
+    }
+
+    /**
      * Looks up repair orders and their latest persisted status.
      *
      * @param keyword repair order number, VIN or plate number
