@@ -104,15 +104,20 @@ is not enabled yet.
 - SSE graph-stage progress plus durable workflow.task_step lifecycle records.
 - React JWT login, SSE chat workspace, authenticated task centre and visible
   Agent progress.
+- Tenant- and user-scoped human handoff request API for failed or clarification-waiting
+  tasks, plus a staff-only open-handoff inbox API. Task transition and handoff insert
+  are committed in one PostgreSQL transaction.
 - CI build workflows for backend and frontend.
 
 Business write operations remain disabled. Appointment creation, order changes,
-inventory mutations, confirmation/resume APIs, compensation execution and durable
-LangGraph checkpoint/replay are not yet enabled. The workflow reliability schema
-now persists attempt history, checkpoint payloads, human handoff, compensation
-instructions and outbox events; application workers and APIs must still be added
-before those capabilities can be used. The schema alone does not execute retries
-or guarantee exactly-once external side effects. RAG ingestion is a synchronous
+inventory mutations, confirmation APIs, staff handoff resolution/resume, automatic
+retry workers, compensation execution and durable LangGraph checkpoint/replay are
+not yet enabled. Human handoff request and staff inbox APIs are implemented for
+eligible FAILED or WAITING_USER_INPUT tasks; they do not interrupt a currently
+running graph and do not resume a task. The workflow reliability schema persists
+attempt history, checkpoint payloads, compensation instructions and outbox events,
+but schema rows alone do not execute retries or guarantee exactly-once external
+side effects. RAG ingestion is a synchronous
 DRAFT pipeline; a production outbox/re-index worker is still needed to guarantee
 recovery from partial Milvus outages. JWT login, tenant scoping and role checks are implemented as the
 current IAM baseline; refresh-token rotation, password reset and production
