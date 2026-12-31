@@ -97,18 +97,20 @@
     <select id="findDocumentsForTenant"
             resultType="com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary">
         SELECT
-            id,
-            title,
-            source_name AS "sourceName",
-            version,
-            status,
-            index_status AS "indexStatus",
-            created_at AS "createdAt",
-            (SELECT domain FROM knowledge.knowledge_base kb
-             WHERE kb.id = knowledge.document.knowledge_base_id) AS domain
-        FROM knowledge.document
-        WHERE tenant_id = #{tenantId}
-        ORDER BY created_at DESC
+            d.id,
+            d.title,
+            d.source_name AS "sourceName",
+            d.version,
+            d.status,
+            d.index_status AS "indexStatus",
+            d.created_at AS "createdAt",
+            kb.domain
+        FROM knowledge.document d
+        JOIN knowledge.knowledge_base kb
+          ON kb.id = d.knowledge_base_id
+         AND kb.tenant_id = d.tenant_id
+        WHERE d.tenant_id = #{tenantId}
+        ORDER BY d.created_at DESC
         LIMIT 200
     </select>
 
