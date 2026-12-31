@@ -1,13 +1,21 @@
 package com.foursshop.agent.api;
 
 import com.foursshop.agent.application.WorkflowTaskQueryService;
+import com.foursshop.agent.application.WorkflowHandoffService;
+import com.foursshop.agent.application.dto.HandoffRequest;
+import com.foursshop.agent.infrastructure.persistence.record.HandoffSummary;
+import jakarta.validation.Valid;
 import com.foursshop.agent.infrastructure.persistence.record.WorkflowTaskSummary;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Read-only task centre endpoints.
@@ -17,6 +25,7 @@ import java.util.List;
 public class TaskController {
 
     private final WorkflowTaskQueryService taskQueryService;
+    private final WorkflowHandoffService handoffService;
 
     /**
      * Creates the task controller.
@@ -24,8 +33,12 @@ public class TaskController {
      * @param taskQueryService task history application service
      * @implNote Called by Spring MVC dependency injection at application startup.
      */
-    public TaskController(WorkflowTaskQueryService taskQueryService) {
+    public TaskController(
+            WorkflowTaskQueryService taskQueryService,
+            WorkflowHandoffService handoffService
+    ) {
         this.taskQueryService = taskQueryService;
+        this.handoffService = handoffService;
     }
 
     /**
