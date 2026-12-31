@@ -25,8 +25,17 @@ PostgreSQL executes initialization scripts in filename order:
 - 001_schema.sql: base schemas and core business tables
 - 002_agent_capabilities_and_execution.sql: Skill/tool catalogue, workflow execution and knowledge chunks
 - 003_demo_business_data.sql: synthetic customer, vehicle, repair order, part and maintenance data
+- 004_knowledge_index_status.sql: document indexing lifecycle fields
+- 005_demo_login.sql: local demo login account and roles
 
 All sample records belong to the synthetic DEMO-4S tenant.
+
+Local demo login:
+- Tenant: DEMO-4S
+- Username: demo.admin
+- Password: DemoAdmin!2026
+
+Change the demo password and JWT secret before any deployment.
 
 ### 2. Start backend
 
@@ -72,8 +81,10 @@ progress streaming is a planned workflow enhancement.
 - React chat workspace and CI build workflows.
 
 Business write operations remain disabled. Appointment creation, order changes,
-inventory mutations, confirmation/resume, durable graph checkpointing and
-production IAM/JWT are not yet enabled.
+inventory mutations, confirmation/resume and durable graph checkpointing are not
+yet enabled. JWT login, tenant scoping and role checks are implemented as the
+current IAM baseline; refresh-token rotation, password reset and production
+secret management remain deployment hardening tasks.
 
 ## Code documentation standard
 

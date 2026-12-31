@@ -5,30 +5,35 @@ with their caller, input parameters, output/side effects and important exception
 
 ## 1. Synchronous chat call chain
 
-1. React frontend/src/App.tsx sends POST /api/v1/chat.
-2. ChatController.chat(ChatRequest) validates the HTTP body and delegates.
-3. ChatApplicationService.chat(ChatRequest) persists the user message.
-4. ConversationMapper.findTenantIdByCode(String) resolves the demo tenant.
-5. ConversationMapper.upsertSession(UUID, UUID) ensures the conversation row.
-6. ConversationMapper.insertMessage(UUID, String, String) writes the user message.
-7. WorkflowTaskMapper.insertTask(...) creates a durable RUNNING task.
-8. AgentOrchestrator.run(ChatRequest) invokes the compiled LangGraph4j graph.
-9. Graph node understand calls SkillRegistry.resolve(String).
-10. SkillRegistry uses metadata loaded by SkillMapper.findEnabledSkills().
-11. Graph node policy marks this prototype request as read-only.
-12. Graph node respond calls AgentOrchestrator.composeAnswer(AgentState).
-13. If an LLM is configured, Spring AI receives the selected Skill metadata and
+1. React frontend/src/App.tsx sends POST /api/v1/auth/login with tenantCode, username and password.
+2. AuthController.login(LoginRequest) delegates to AuthenticationService.login.
+3. AuthMapper.findByUsername(tenantCode, username) loads the account and assigned roles.
+4. AuthenticationService verifies the BCrypt hash and calls JwtTokenService.issueToken.
+5. React stores the short-lived access token for the current browser session.
+6. React sends POST /api/v1/chat with an Authorization: Bearer header.
+7. JwtAuthenticationFilter validates the signature and installs AuthenticatedUser in SecurityContext.
+8. ChatController.chat(ChatRequest) validates the body and delegates.
+9. ChatApplicationService.chat(ChatRequest) obtains tenantId and userId from AuthenticatedUserContext.
+10. ConversationMapper.upsertSession(UUID, UUID, UUID) ensures the user-owned conversation row.
+11. ConversationMapper.insertMessage(UUID, String, String) writes the user message.
+12. WorkflowTaskMapper.insertTask(...) creates a durable RUNNING task.
+13. AgentOrchestrator.run(ChatRequest) invokes the compiled LangGraph4j graph.
+14. Graph node understand calls SkillRegistry.resolve(String).
+15. SkillRegistry uses metadata loaded by SkillMapper.findEnabledSkills().
+16. Graph node policy marks the request as read-only.
+17. Graph node respond calls AgentOrchestrator.composeAnswer(AgentState).
+18. If an LLM is configured, Spring AI receives selected Skill metadata and
     the explicitly registered DealershipReadTools instance.
-14. A selected model tool calls DealershipReadTools -> DealershipQueryService
+19. A selected model tool calls DealershipReadTools -> DealershipQueryService
     -> DealershipQueryMapper -> DealershipQueryMapper.xml -> PostgreSQL.
-15. Spring AI passes tool output back to the model to produce the final answer.
-16. WorkflowTaskMapper.completeTask(...) changes the task to COMPLETED.
-17. ConversationMapper.insertMessage(...) persists the assistant response.
-18. ConversationMemoryService.append(...) updates the Redis recent-message cache.
-19. ChatController returns ChatResponse to React.
+20. Spring AI passes tool output back to the model to produce the final answer.
+21. WorkflowTaskMapper.completeTask(...) changes the task to COMPLETED.
+22. ConversationMapper.insertMessage(...) persists the assistant response.
+23. ConversationMemoryService.append(...) updates the Redis recent-message cache.
+24. ChatController returns ChatResponse to React.
 
 The returned task ID is the PostgreSQL workflow.task primary key.
-The external session key is deterministically mapped to a tenant-scoped UUID.
+The external session key is deterministically mapped to a tenant- and user-scoped UUID.
 
 ## 2. Read-only tool query chains
 
@@ -48,10 +53,9 @@ from a verified authenticated principal, never from model output or a client fie
 - PostgreSQL: conversation sessions/messages, workflow tasks, Skill catalogue,
   dealership master data and knowledge metadata.
 - Redis: bounded recent-message cache only; not the durable source of truth.
-- Milvus: vector retrieval target; document chunk ingestion and filtered retrieval
-  are still being implemented.
-- LlamaParse: external document parsing adapter; parsed Markdown is not yet
-  automatically published to the knowledge base.
+- Milvus: vector retrieval target with tenant/knowledge-base/domain filters.
+- LlamaParse: external parsing adapter; parsed Markdown and chunks are persisted,
+  indexed when embedding services are configured, and kept in DRAFT until publication.
 - LangGraph4j: orchestration graph; durable checkpoint/resume is still pending.
 
 ## 4. Current safety boundary
@@ -60,4 +64,5 @@ from a verified authenticated principal, never from model output or a client fie
 - No booking, order update, inventory adjustment or customer mutation tool is exposed.
 - Inventory quantity is a database snapshot, not a reservation or stock lock.
 - Demo tenant and sample data are synthetic.
-- Current security configuration is a development baseline, not production IAM.
+- JWT login, tenant context and role checks are implemented. Refresh-token rotation,
+  password reset and deployment secret management remain production hardening tasks.
