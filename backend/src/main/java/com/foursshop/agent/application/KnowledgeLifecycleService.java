@@ -23,6 +23,7 @@ public class KnowledgeLifecycleService {
 
     private final KnowledgeMapper knowledgeMapper;
     private final AuthenticatedUserContext userContext;
+    private final AuditService auditService;
 
     /**
      * Creates the lifecycle service.
@@ -33,10 +34,12 @@ public class KnowledgeLifecycleService {
      */
     public KnowledgeLifecycleService(
             KnowledgeMapper knowledgeMapper,
-            AuthenticatedUserContext userContext
+            AuthenticatedUserContext userContext,
+            AuditService auditService
     ) {
         this.knowledgeMapper = knowledgeMapper;
         this.userContext = userContext;
+        this.auditService = auditService;
     }
 
     /**
@@ -81,6 +84,14 @@ public class KnowledgeLifecycleService {
         if (rows != 1) {
             throw new IllegalStateException("Document publication state could not be updated.");
         }
+        auditService.record(
+                tenantId,
+                userContext.requireUser().userId(),
+                "KNOWLEDGE_DOCUMENT_PUBLISHED",
+                "KNOWLEDGE_DOCUMENT",
+                documentId.toString(),
+                java.util.Map.of("version", document.version(), "domain", document.domain())
+        );
         return new LifecycleResult(documentId.toString(), "PUBLISHED");
     }
 
@@ -112,6 +123,18 @@ public class KnowledgeLifecycleService {
         if (rows != 1) {
             throw new IllegalStateException("Document revocation state could not be updated.");
         }
+        auditService.record(
+                tenantId,
+                userContext.requireUser().userId(),
+                "KNOWLEDGE_DOCUMENT_REVOKED",
+                "KNOWLEDGE_DOCUMENT",
+                documentId.toString(),
+                java.util.Map.of(
+                        "version", document.version(),
+                        "domain", document.domain(),
+                        "reason", reason.trim()
+                )
+        );
         return new LifecycleResult(documentId.toString(), "REVOKED");
     }
 

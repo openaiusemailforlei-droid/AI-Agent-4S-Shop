@@ -38,6 +38,7 @@ public class DocumentIngestionService {
     private final AuthenticatedUserContext userContext;
     private final KnowledgeMapper knowledgeMapper;
     private final VectorStore vectorStore;
+    private final AuditService auditService;
 
     /**
      * Creates the ingestion service with an optional Milvus vector store.
@@ -53,12 +54,14 @@ public class DocumentIngestionService {
             LlamaParseClient parser,
             AuthenticatedUserContext userContext,
             KnowledgeMapper knowledgeMapper,
-            ObjectProvider<VectorStore> vectorStores
+            ObjectProvider<VectorStore> vectorStores,
+            AuditService auditService
     ) {
         this.parser = parser;
         this.userContext = userContext;
         this.knowledgeMapper = knowledgeMapper;
         this.vectorStore = vectorStores.getIfAvailable();
+        this.auditService = auditService;
     }
 
     /**
@@ -149,6 +152,21 @@ public class DocumentIngestionService {
         String indexStatus = indexVectors(vectorDocuments);
         knowledgeMapper.updateIndexStatus(documentId, indexStatus,
                 "INDEXED".equals(indexStatus) ? EMBEDDING_MODEL : null);
+
+        var actor = userContext.requireUser();
+        auditService.record(
+                actor.tenantId(),
+                actor.userId(),
+                "KNOWLEDGE_DOCUMENT_INGESTED",
+                "KNOWLEDGE_DOCUMENT",
+                documentId.toString(),
+                Map.of(
+                        "domain", domain.trim().toUpperCase(),
+                        "version", version.trim(),
+                        "chunkCount", chunks.size(),
+                        "indexStatus", indexStatus
+                )
+        );
 
         return new IngestionResult(
                 documentId.toString(),
