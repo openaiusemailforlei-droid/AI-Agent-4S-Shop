@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.WorkflowTaskMapper">
+
+    <!-- Create the durable task record before any model or business-tool execution. -->
+    <insert id="insertTask">
+        INSERT INTO workflow.task (
+            id,
+            tenant_id,
+            session_id,
+            task_type,
+            status,
+            input_json,
+            result_json,
+            idempotency_key,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            #{taskId},
+            #{tenantId},
+            #{sessionId},
+            #{taskType},
+            'RUNNING',
+            jsonb_build_object('message', #{message}),
+            '{}'::jsonb,
+            #{taskId},
+            now(),
+            now()
+        )
+    </insert>
+
+    <!-- Only a running task can transition to COMPLETED. -->
+    <update id="completeTask">
+        UPDATE workflow.task
+        SET status = 'COMPLETED',
+            result_json = jsonb_build_object(
+                'answer', #{answer},
+                'intent', #{intent}
+            ),
+            error_message = NULL,
+            updated_at = now()
+        WHERE id = #{taskId}
+          AND status = 'RUNNING'
+    </update>
+
+    <!-- Persist a safe error code; stack traces remain in server-side logs. -->
+    <update id="failTask">
+        UPDATE workflow.task
+        SET status = 'FAILED',
+            error_message = #{errorCode},
+            updated_at = now()
+        WHERE id = #{taskId}
+          AND status = 'RUNNING'
+    </update>
+</mapper>
