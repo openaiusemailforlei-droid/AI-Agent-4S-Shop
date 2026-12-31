@@ -135,10 +135,10 @@
          AND kb.tenant_id = d.tenant_id
         WHERE d.tenant_id = #{tenantId}
           AND d.knowledge_base_id = #{knowledgeBaseId}
-          AND status = 'PUBLISHED'
-          AND (effective_from IS NULL OR effective_from &lt;= CURRENT_DATE)
-          AND (effective_to IS NULL OR effective_to &gt;= CURRENT_DATE)
-          AND id IN
+          AND d.status = 'PUBLISHED'
+          AND (d.effective_from IS NULL OR d.effective_from &lt;= CURRENT_DATE)
+          AND (d.effective_to IS NULL OR d.effective_to &gt;= CURRENT_DATE)
+          AND d.id IN
         <foreach collection="documentIds" item="documentId" open="(" separator="," close=")">
             #{documentId}
         </foreach>
