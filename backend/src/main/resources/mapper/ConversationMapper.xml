@@ -51,4 +51,35 @@
             now()
         )
     </insert>
+    <select id="findRecentMessages"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.ConversationMessageRow">
+        SELECT role, content
+        FROM (
+            SELECT role, content, created_at
+            FROM agent.message
+            WHERE session_id = #{sessionId}
+            ORDER BY created_at DESC
+            LIMIT #{limit}
+        ) recent
+        ORDER BY created_at ASC
+    </select>
+
+    <select id="findSessionSummary" resultType="java.lang.String">
+        SELECT summary
+        FROM agent.conversation_session
+        WHERE id = #{sessionId}
+    </select>
+
+    <update id="updateSessionSummary">
+        UPDATE agent.conversation_session
+        SET summary = #{summary},
+            updated_at = now()
+        WHERE id = #{sessionId}
+    </update>
+
+    <select id="countMessages" resultType="int">
+        SELECT COUNT(*)
+        FROM agent.message
+        WHERE session_id = #{sessionId}
+    </select>
 </mapper>

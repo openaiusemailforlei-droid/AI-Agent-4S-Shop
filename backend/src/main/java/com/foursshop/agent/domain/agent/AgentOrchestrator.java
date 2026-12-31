@@ -77,16 +77,20 @@ public class AgentOrchestrator {
      * Invokes the compiled Agent graph for one user message.
      *
      * @param request validated chat request
+     * @param summary durable long-term conversation summary
+     * @param recentHistory bounded recent conversation turns
      * @return response containing answer, recognized intent and provisional task ID
      * @throws IllegalStateException when graph execution fails
      * @implNote Called by {@code ChatApplicationService.chat} after the user message
      *           and workflow task have been persisted.
      */
-    public ChatResponse run(ChatRequest request) {
+    public ChatResponse run(ChatRequest request, String summary, String recentHistory) {
         try {
             AgentState state = graph.compile().invoke(Map.of(
                     AgentState.USER_MESSAGE, request.message(),
-                    AgentState.SESSION_ID, request.sessionId()
+                    AgentState.SESSION_ID, request.sessionId(),
+                    AgentState.SUMMARY, summary == null ? "" : summary,
+                    AgentState.HISTORY, recentHistory == null ? "" : recentHistory
             )).get();
 
             return new ChatResponse(

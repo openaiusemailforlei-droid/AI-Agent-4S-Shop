@@ -6,6 +6,7 @@ import com.foursshop.agent.domain.agent.AgentOrchestrator;
 import com.foursshop.agent.infrastructure.memory.ConversationMemoryService;
 import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
 import com.foursshop.agent.infrastructure.persistence.mapper.WorkflowTaskMapper;
+import com.foursshop.agent.infrastructure.persistence.record.ConversationMessageRow;
 import com.foursshop.agent.security.AuthenticatedUser;
 import com.foursshop.agent.security.AuthenticatedUserContext;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -33,6 +34,7 @@ public class ChatApplicationService {
     private final ConversationMapper conversationMapper;
     private final WorkflowTaskMapper workflowTaskMapper;
     private final AuthenticatedUserContext userContext;
+    private final ConversationSummaryService summaryService;
 
     /**
      * Creates the chat application service and injects its collaborators.
@@ -51,7 +53,8 @@ public class ChatApplicationService {
             ConversationMemoryService memory,
             ConversationMapper conversationMapper,
             WorkflowTaskMapper workflowTaskMapper,
-            AuthenticatedUserContext userContext
+            AuthenticatedUserContext userContext,
+            ConversationSummaryService summaryService
     ) {
         this.orchestrator = orchestrator;
         this.agentExecutor = agentExecutor;
@@ -59,6 +62,7 @@ public class ChatApplicationService {
         this.conversationMapper = conversationMapper;
         this.workflowTaskMapper = workflowTaskMapper;
         this.userContext = userContext;
+        this.summaryService = summaryService;
     }
 
     /**
@@ -74,18 +78,23 @@ public class ChatApplicationService {
         AuthenticatedUser user = userContext.requireUser();
         UUID sessionId = toInternalSessionId(user, request.sessionId());
 
+        // Load the previous context before adding the current user turn.
+        String summary = conversationMapper.findSessionSummary(sessionId);
+        String recentHistory = buildRecentHistory(sessionId);
+
         persistMessage(sessionId, user, "USER", request.message());
         appendCacheSafely(sessionId.toString(), "USER", request.message());
 
         UUID taskId = createTask(user.tenantId(), sessionId, request.message());
         try {
             // Invoke the LangGraph4j graph only after the incoming turn and task are durable.
-            ChatResponse graphResponse = orchestrator.run(request);
+            ChatResponse graphResponse = orchestrator.run(request, summary, recentHistory);
 
             // Persist the assistant message before closing the task lifecycle.
             persistMessage(sessionId, user, "ASSISTANT", graphResponse.answer());
             appendCacheSafely(sessionId.toString(), "ASSISTANT", graphResponse.answer());
             completeTask(taskId, graphResponse.answer(), graphResponse.intent());
+            refreshSummaryWhenRequired(sessionId);
 
             return new ChatResponse(
                     request.sessionId(),
@@ -219,6 +228,66 @@ public class ChatApplicationService {
         int messageRows = conversationMapper.insertMessage(sessionId, role, content);
         if (messageRows != 1) {
             throw new IllegalStateException("Conversation message could not be persisted.");
+        }
+    }
+
+    /**
+     * Builds a bounded chronological context from Redis or durable PostgreSQL history.
+     *
+     * @param sessionId authenticated session UUID
+     * @return compact role-labelled conversation context, bounded to 6,000 characters
+     * @implNote Called by chat before invoking AgentOrchestrator. Redis is preferred;
+     *           PostgreSQL is used after cache expiry, restart or cache loss.
+     */
+    private String buildRecentHistory(UUID sessionId) {
+        java.util.List<String> recent = memory.recent(sessionId.toString());
+        if (recent.isEmpty()) {
+            recent = conversationMapper.findRecentMessages(sessionId, 20).stream()
+                    .map(message -> message.role() + "|" + message.content())
+                    .toList();
+        }
+
+        StringBuilder context = new StringBuilder();
+        int start = Math.max(0, recent.size() - 10);
+        for (int index = start; index < recent.size(); index++) {
+            String message = recent.get(index);
+            int separator = message.indexOf('|');
+            if (separator <= 0) {
+                continue;
+            }
+            String role = message.substring(0, separator);
+            String content = message.substring(separator + 1);
+            if (content.length() > 1000) {
+                content = content.substring(0, 1000) + "…";
+            }
+            String line = role + ": " + content + "\\n";
+            if (context.length() + line.length() > 6000) {
+                break;
+            }
+            context.append(line);
+        }
+        return context.toString();
+    }
+
+    /**
+     * Refreshes the long-term summary at fixed message-count intervals.
+     *
+     * @param sessionId authenticated session UUID
+     * @return no return value
+     * @implNote Called by chat after a completed assistant turn. Summary refresh
+     *           is scheduled every 10 messages after the first 20 messages.
+     */
+    private void refreshSummaryWhenRequired(UUID sessionId) {
+        int messageCount = conversationMapper.countMessages(sessionId);
+        if (messageCount < 20 || messageCount % 10 != 0) {
+            return;
+        }
+
+        String existingSummary = conversationMapper.findSessionSummary(sessionId);
+        String recentHistory = buildRecentHistory(sessionId);
+        String refreshed = summaryService.refresh(existingSummary, recentHistory);
+        if (refreshed != null && !refreshed.isBlank()) {
+            conversationMapper.updateSessionSummary(sessionId, refreshed);
         }
     }
 

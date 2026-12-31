@@ -55,4 +55,46 @@ public interface ConversationMapper {
             @Param("role") String role,
             @Param("content") String content
     );
+
+    /**
+     * Loads the latest messages in chronological order for prompt context recovery.
+     *
+     * @param sessionId authenticated session UUID
+     * @param limit maximum number of messages
+     * @return ordered message rows
+     * @implNote Called by ChatApplicationService when the Redis cache is empty.
+     */
+    java.util.List<com.foursshop.agent.infrastructure.persistence.record.ConversationMessageRow>
+    findRecentMessages(@Param("sessionId") UUID sessionId, @Param("limit") int limit);
+
+    /**
+     * Loads the durable long-term summary for a conversation.
+     *
+     * @param sessionId authenticated session UUID
+     * @return summary text, or null when no summary has been created
+     * @implNote Called by ChatApplicationService before each Agent invocation.
+     */
+    String findSessionSummary(@Param("sessionId") UUID sessionId);
+
+    /**
+     * Stores a refreshed long-term conversation summary.
+     *
+     * @param sessionId authenticated session UUID
+     * @param summary compact summary generated from older conversation turns
+     * @return number of updated rows
+     * @implNote Called by ConversationSummaryService after a successful summary.
+     */
+    int updateSessionSummary(
+            @Param("sessionId") UUID sessionId,
+            @Param("summary") String summary
+    );
+
+    /**
+     * Counts durable messages to determine when summary refresh is due.
+     *
+     * @param sessionId authenticated session UUID
+     * @return number of persisted messages
+     * @implNote Called by ChatApplicationService after each completed chat turn.
+     */
+    int countMessages(@Param("sessionId") UUID sessionId);
 }
