@@ -2,6 +2,7 @@ package com.foursshop.agent.application;
 
 import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper;
+import com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.milvus.MilvusSearchRequest;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Tenant- and publication-aware retrieval over the Milvus knowledge index.
@@ -104,13 +106,13 @@ public class KnowledgeRetrievalService {
         if (candidateDocumentIds.isEmpty()) {
             return List.of();
         }
-        Map<UUID, com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource>
-                publishedSources = knowledgeMapper.findPublishedSources(
-                        tenantId, knowledgeBaseId, candidateDocumentIds).stream()
-                        .collect(java.util.stream.Collectors.toMap(
-                                com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource::id,
-                                source -> source
-                        ));
+        Map<UUID, PublishedKnowledgeSource> publishedSources =
+                knowledgeMapper.findPublishedSources(
+                        tenantId, knowledgeBaseId, candidateDocumentIds
+                ).stream().collect(Collectors.toMap(
+                        PublishedKnowledgeSource::id,
+                        source -> source
+                ));
 
         List<KnowledgeHit> hits = new ArrayList<>();
         for (Document candidate : candidates) {
