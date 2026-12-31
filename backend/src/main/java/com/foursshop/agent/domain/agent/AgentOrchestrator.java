@@ -448,10 +448,25 @@ public class AgentOrchestrator {
      * @implNote Called by the offline vehicle-sales fallback branch.
      */
     private String extractVehicleModelKeyword(String message) {
-        for (String keyword : List.of(
-                "凯美瑞", "卡罗拉", "RAV4", "汉兰达", "SUV", "轿车",
-                "Toyota", "丰田", "混合动力", "新能源"
-        )) {
+        if (message.contains("凯美瑞")) {
+            return "Camry";
+        }
+        if (message.contains("卡罗拉")) {
+            return "Corolla";
+        }
+        if (message.contains("汉兰达")) {
+            return "Highlander";
+        }
+        if (message.contains("家庭") || message.toUpperCase().contains("SUV")) {
+            return "SUV";
+        }
+        if (message.contains("混合动力") || message.contains("新能源")) {
+            return "Hybrid";
+        }
+        if (message.contains("丰田")) {
+            return "Toyota";
+        }
+        for (String keyword : List.of("RAV4", "轿车", "Toyota")) {
             if (message.toLowerCase().contains(keyword.toLowerCase())) {
                 return keyword;
             }
