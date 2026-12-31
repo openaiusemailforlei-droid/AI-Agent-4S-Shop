@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.AuditMapper">
+
+    <insert id="insertEvent">
+        INSERT INTO audit.event (
+            tenant_id,
+            actor_user_id,
+            action,
+            resource_type,
+            resource_id,
+            detail_json,
+            created_at
+        )
+        VALUES (
+            #{tenantId},
+            #{actorUserId},
+            #{action},
+            #{resourceType},
+            #{resourceId},
+            CAST(#{detailJson} AS jsonb),
+            now()
+        )
+    </insert>
+</mapper>
