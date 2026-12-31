@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.bsc.langgraph4j.StateGraph.END;
@@ -34,7 +35,7 @@ public class AgentOrchestrator {
     private static final Pattern VIN_PATTERN = Pattern.compile(
             "(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|DEMO-VIN-[A-Z0-9]+");
     private static final Pattern PLATE_PATTERN = Pattern.compile(
-            "[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][A-Z0-9]{5}");
+            "[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-Z][A-Z0-9]{5}|DEMO-PLATE-[A-Z0-9-]+");
     private static final Pattern MODEL_YEAR_PATTERN = Pattern.compile(
             "(?i)[A-Z][A-Z0-9]+-20\\d{2}|[\\p{IsHan}]{2,8}.*20\\d{2}");
     private static final Pattern MILEAGE_PATTERN = Pattern.compile(
@@ -272,9 +273,7 @@ public class AgentOrchestrator {
      */
     private String composeAnswer(AgentState state) {
         if (chatClient == null) {
-            return "我已收到您的需求。已匹配能力：" + state.text(AgentState.SKILL_ID)
-                    + "（" + state.text(AgentState.SKILL_DESCRIPTION)
-                    + "）。当前未配置模型 API Key，暂时无法执行智能业务查询。";
+            return composeDeterministicReadAnswer(state);
         }
 
         try {
@@ -302,5 +301,170 @@ public class AgentOrchestrator {
             return "智能服务暂时无法完成查询。已匹配能力：" + state.text(AgentState.SKILL_ID)
                     + "，请稍后重试或联系服务顾问。";
         }
+    }
+
+    /**
+     * Executes supported read-only lookups without an LLM provider.
+     *
+     * @param state validated graph state containing the user message and selected Skill
+     * @return answer based only on PostgreSQL or published knowledge retrieval results
+     * @implNote Called by composeAnswer when no ChatClient is configured. This fallback
+     *           deliberately supports only read-only operations and never creates or
+     *           changes a business record.
+     */
+    private String composeDeterministicReadAnswer(AgentState state) {
+        String message = state.text(AgentState.USER_MESSAGE);
+        String skillId = state.text(AgentState.SKILL_ID);
+
+        return switch (skillId) {
+            case "vehicle-profile" -> {
+                String identifier = extractVehicleIdentifier(message);
+                if (identifier.isBlank()) {
+                    yield "请提供车辆 VIN 或车牌号后，我才能查询车辆档案。";
+                }
+                var vehicles = dealershipReadTools.lookupVehicle(identifier);
+                if (vehicles.isEmpty()) {
+                    yield "未在当前门店数据库中找到匹配车辆：" + identifier;
+                }
+                yield vehicles.stream().map(vehicle ->
+                        "车辆档案：\\nVIN：" + vehicle.vin()
+                                + "\\n车牌：" + vehicle.plateNo()
+                                + "\\n品牌/车型：" + vehicle.brand() + " " + vehicle.model()
+                                + "\\n年款/配置：" + vehicle.modelYear() + " " + vehicle.trimName()
+                                + "\\n登记里程：" + vehicle.mileageKm() + " 公里"
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
+            case "repair" -> {
+                String identifier = extractVehicleIdentifier(message);
+                if (identifier.isBlank()) {
+                    yield "请提供维修工单号、车辆 VIN 或车牌号后，我才能查询维修进度。";
+                }
+                var orders = dealershipReadTools.lookupRepairOrder(identifier);
+                if (orders.isEmpty()) {
+                    yield "未找到与 " + identifier + " 匹配的维修工单。";
+                }
+                yield orders.stream().map(order ->
+                        "维修工单：" + order.orderNo()
+                                + "\\n车辆：" + order.model() + " / " + order.vin()
+                                + "\\n当前状态：" + order.status()
+                                + "\\n维修记录：" + order.diagnosis()
+                                + "\\n预估金额：" + (order.estimatedAmount() == null
+                                ? "尚未提供" : order.estimatedAmount())
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
+            case "parts" -> {
+                String keyword = extractPartKeyword(message);
+                var parts = dealershipReadTools.searchParts(keyword);
+                if (parts.isEmpty()) {
+                    yield "未找到匹配配件。请提供更准确的配件名称或配件编号。";
+                }
+                yield parts.stream().map(part ->
+                        "配件：" + part.partName()
+                                + "\\n配件编号：" + part.partNo()
+                                + "\\n品牌：" + part.brand()
+                                + "\\n数据库记录单价：" + part.unitPrice()
+                                + "\\n数据库记录库存：" + part.stockQty()
+                                + "（该数量不是锁定库存）"
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
+            case "maintenance" -> {
+                String modelCode = extractModelCode(message);
+                Integer mileage = extractMileage(message);
+                if (modelCode.isBlank() || mileage == null) {
+                    yield "请提供车型代码（例如 CAMRY-2024）和当前里程（公里），我再查询适用的保养计划。";
+                }
+                var plans = dealershipReadTools.getMaintenancePlan(modelCode, mileage);
+                if (plans.isEmpty()) {
+                    yield "数据库中没有找到 " + modelCode + "、" + mileage
+                            + " 公里对应的保养计划，请联系服务顾问确认。";
+                }
+                yield plans.stream().map(plan ->
+                        plan.planName() + "\\n适用车型：" + plan.modelCode()
+                                + "\\n适用里程：" + plan.mileageFromKm() + "-"
+                                + plan.mileageToKm() + " 公里"
+                                + "\\n建议周期：" + plan.intervalMonths() + " 个月"
+                                + "\\n保养项目：" + plan.serviceItems()
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
+            case "knowledge" -> {
+                var hits = dealershipReadTools.searchKnowledge(message, null);
+                if (hits.isEmpty()) {
+                    yield "当前租户知识库中没有检索到已发布且有效的相关资料。";
+                }
+                yield hits.stream().map(hit ->
+                        "来源：" + hit.title() + "（版本 " + hit.version() + "，"
+                                + hit.sourceAuthority() + "）\\n" + hit.content()
+                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+            }
+            default -> "已识别您的需求类型：" + state.text(AgentState.SKILL_DESCRIPTION)
+                    + "。当前演示环境未配置可执行该业务的只读数据接口，"
+                    + "请配置模型 API Key 或联系门店工作人员。";
+        };
+    }
+
+    /**
+     * Extracts a VIN, registration plate or deterministic demo vehicle identifier.
+     *
+     * @param message current user message
+     * @return first matching vehicle identifier, or an empty string
+     * @implNote Called by the offline vehicle-profile and repair-order fallback branches.
+     */
+    private String extractVehicleIdentifier(String message) {
+        Matcher vinMatcher = VIN_PATTERN.matcher(message);
+        if (vinMatcher.find()) {
+            return vinMatcher.group();
+        }
+        Matcher plateMatcher = PLATE_PATTERN.matcher(message);
+        return plateMatcher.find() ? plateMatcher.group() : "";
+    }
+
+    /**
+     * Extracts a part number or known part-name keyword from the user request.
+     *
+     * @param message current user message
+     * @return concise keyword accepted by the tenant-scoped parts query
+     * @implNote Called by the offline parts lookup fallback branch.
+     */
+    private String extractPartKeyword(String message) {
+        Matcher partNumber = Pattern.compile("(?i)DEMO-[A-Z0-9-]+").matcher(message);
+        if (partNumber.find()) {
+            return partNumber.group();
+        }
+        for (String keyword : List.of(
+                "机油滤清器", "刹车片", "火花塞", "蓄电池", "机油", "空气滤清器"
+        )) {
+            if (message.contains(keyword)) {
+                return keyword;
+            }
+        }
+        return message.trim();
+    }
+
+    /**
+     * Extracts a canonical model code such as CAMRY-2024.
+     *
+     * @param message current user message
+     * @return canonical model code or empty string when absent
+     * @implNote Called by the offline maintenance-plan fallback branch.
+     */
+    private String extractModelCode(String message) {
+        Matcher matcher = Pattern.compile("(?i)[A-Z][A-Z0-9]+-20\\\\d{2}").matcher(message);
+        return matcher.find() ? matcher.group().toUpperCase() : "";
+    }
+
+    /**
+     * Extracts mileage and normalizes 千公里 values to kilometres.
+     *
+     * @param message current user message
+     * @return mileage in kilometres, or null when no mileage was supplied
+     * @implNote Called by the offline maintenance-plan fallback branch.
+     */
+    private Integer extractMileage(String message) {
+        Matcher matcher = Pattern.compile("(?i)(\\\\d{1,7})\\\\s*(千公里|公里|km)").matcher(message);
+        if (!matcher.find()) {
+            return null;
+        }
+        int value = Integer.parseInt(matcher.group(1));
+        return "千公里".equals(matcher.group(2)) ? value * 1000 : value;
     }
 }
