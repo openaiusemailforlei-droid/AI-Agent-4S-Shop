@@ -2,6 +2,7 @@ package com.foursshop.agent.domain.agent;
 
 import com.foursshop.agent.application.dto.ChatRequest;
 import com.foursshop.agent.application.dto.ChatResponse;
+import com.foursshop.agent.application.KnowledgeCitationContext;
 import com.foursshop.agent.domain.skill.SkillDefinition;
 import com.foursshop.agent.domain.skill.SkillRegistry;
 import com.foursshop.agent.domain.tool.DealershipReadTools;
