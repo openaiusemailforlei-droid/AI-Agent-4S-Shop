@@ -1,7 +1,7 @@
 package com.foursshop.agent.application;
 
 import com.foursshop.agent.infrastructure.knowledge.LlamaParseClient;
-import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
+import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -29,14 +29,13 @@ import java.util.UUID;
 @Service
 public class DocumentIngestionService {
 
-    private static final String DEMO_TENANT_CODE = "DEMO-4S";
     private static final String DEFAULT_KNOWLEDGE_BASE = "DEALER-HANDBOOK";
     private static final int MAX_CHUNK_CHARACTERS = 1200;
     private static final int CHUNK_OVERLAP_CHARACTERS = 150;
     private static final String EMBEDDING_MODEL = "text-embedding-3-small";
 
     private final LlamaParseClient parser;
-    private final ConversationMapper conversationMapper;
+    private final AuthenticatedUserContext userContext;
     private final KnowledgeMapper knowledgeMapper;
     private final VectorStore vectorStore;
 
@@ -44,7 +43,7 @@ public class DocumentIngestionService {
      * Creates the ingestion service with an optional Milvus vector store.
      *
      * @param parser LlamaParse REST adapter
-     * @param conversationMapper mapper used to resolve the demo tenant
+     * @param userContext verified tenant and role context
      * @param knowledgeMapper mapper for document and chunk metadata
      * @param vectorStores optional Spring AI Milvus VectorStore provider
      * @implNote Called by Spring dependency injection at application startup.
@@ -52,12 +51,12 @@ public class DocumentIngestionService {
      */
     public DocumentIngestionService(
             LlamaParseClient parser,
-            ConversationMapper conversationMapper,
+            AuthenticatedUserContext userContext,
             KnowledgeMapper knowledgeMapper,
             ObjectProvider<VectorStore> vectorStores
     ) {
         this.parser = parser;
-        this.conversationMapper = conversationMapper;
+        this.userContext = userContext;
         this.knowledgeMapper = knowledgeMapper;
         this.vectorStore = vectorStores.getIfAvailable();
     }
@@ -77,6 +76,7 @@ public class DocumentIngestionService {
      */
     @Transactional
     public IngestionResult ingest(MultipartFile file, String domain, String version) {
+        userContext.requireAnyRole("STORE_MANAGER", "GROUP_ADMIN");
         validateMetadata(file, domain, version);
 
         // LlamaParse extracts layout-aware Markdown before any database row is created.
@@ -183,18 +183,14 @@ public class DocumentIngestionService {
     }
 
     /**
-     * Resolves the fixed synthetic tenant for local development.
+     * Resolves the authenticated tenant for document ingestion.
      *
-     * @return demo tenant UUID
+     * @return authenticated tenant UUID
      * @throws IllegalStateException when demo tenant initialization is missing
-     * @implNote Called by ingest. Replace with authenticated tenant context before production.
+     * @implNote Called by ingest after staff-role validation.
      */
     private UUID resolveTenantId() {
-        UUID tenantId = conversationMapper.findTenantIdByCode(DEMO_TENANT_CODE);
-        if (tenantId == null) {
-            throw new IllegalStateException("Demo tenant is not initialized.");
-        }
-        return tenantId;
+        return userContext.requireUser().tenantId();
     }
 
     /**

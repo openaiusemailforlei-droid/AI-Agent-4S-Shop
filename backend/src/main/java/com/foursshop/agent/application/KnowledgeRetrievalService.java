@@ -1,6 +1,6 @@
 package com.foursshop.agent.application;
 
-import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
+import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -28,30 +28,29 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class KnowledgeRetrievalService {
 
-    private static final String DEMO_TENANT_CODE = "DEMO-4S";
     private static final String DEFAULT_KNOWLEDGE_BASE = "DEALER-HANDBOOK";
     private static final int DEFAULT_TOP_K = 5;
     private static final int MAX_TOP_K = 20;
 
     private final VectorStore vectorStore;
-    private final ConversationMapper conversationMapper;
+    private final AuthenticatedUserContext userContext;
     private final KnowledgeMapper knowledgeMapper;
 
     /**
      * Creates the retrieval service with an optional Milvus store.
      *
      * @param vectorStores optional Spring AI vector store provider
-     * @param conversationMapper tenant resolver
+     * @param userContext verified tenant identity
      * @param knowledgeMapper knowledge base and publication-state mapper
      * @implNote Called by Spring dependency injection at application startup.
      */
     public KnowledgeRetrievalService(
             ObjectProvider<VectorStore> vectorStores,
-            ConversationMapper conversationMapper,
+            AuthenticatedUserContext userContext,
             KnowledgeMapper knowledgeMapper
     ) {
         this.vectorStore = vectorStores.getIfAvailable();
-        this.conversationMapper = conversationMapper;
+        this.userContext = userContext;
         this.knowledgeMapper = knowledgeMapper;
     }
 
@@ -161,18 +160,14 @@ public class KnowledgeRetrievalService {
     }
 
     /**
-     * Resolves the active demo tenant without accepting a tenant ID from the model.
+     * Resolves the authenticated tenant without accepting a tenant ID from the model.
      *
-     * @return demo tenant UUID
+     * @return authenticated tenant UUID
      * @throws IllegalStateException when the tenant is missing
-     * @implNote Called by search. Production code must use authenticated tenant context.
+     * @implNote Called by search. The tenant claim is verified by JwtAuthenticationFilter.
      */
     private UUID resolveTenantId() {
-        UUID tenantId = conversationMapper.findTenantIdByCode(DEMO_TENANT_CODE);
-        if (tenantId == null) {
-            throw new IllegalStateException("Demo tenant is not initialized.");
-        }
-        return tenantId;
+        return userContext.requireUser().tenantId();
     }
 
     /**

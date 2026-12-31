@@ -1,6 +1,6 @@
 package com.foursshop.agent.application;
 
-import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
+import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper;
 import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentRow;
 import org.springframework.stereotype.Service;
@@ -18,24 +18,23 @@ import java.util.UUID;
 @Service
 public class KnowledgeLifecycleService {
 
-    private static final String DEMO_TENANT_CODE = "DEMO-4S";
 
     private final KnowledgeMapper knowledgeMapper;
-    private final ConversationMapper conversationMapper;
+    private final AuthenticatedUserContext userContext;
 
     /**
      * Creates the lifecycle service.
      *
      * @param knowledgeMapper knowledge metadata mapper
-     * @param conversationMapper demo tenant resolver
+     * @param userContext verified tenant and role context
      * @implNote Called by Spring dependency injection at application startup.
      */
     public KnowledgeLifecycleService(
             KnowledgeMapper knowledgeMapper,
-            ConversationMapper conversationMapper
+            AuthenticatedUserContext userContext
     ) {
         this.knowledgeMapper = knowledgeMapper;
-        this.conversationMapper = conversationMapper;
+        this.userContext = userContext;
     }
 
     /**
@@ -43,14 +42,14 @@ public class KnowledgeLifecycleService {
      *
      * @param documentId document UUID from the ingestion response
      * @return publication status and document identifier
-     * @throws IllegalArgumentException when the document is not owned by the demo tenant
+     * @throws IllegalArgumentException when the document is not owned by the authenticated tenant
      * @throws IllegalStateException when the document is not indexed or cannot be published
      * @implNote Called by KnowledgeController.publish. Only indexed documents may
      *           transition to PUBLISHED; retrieval checks this status in PostgreSQL.
      */
     @Transactional
     public LifecycleResult publish(UUID documentId) {
-        UUID tenantId = resolveTenantId();
+        UUID tenantId = userContext.requireAnyRole("STORE_MANAGER", "GROUP_ADMIN").tenantId();
         KnowledgeDocumentRow document = requireDocument(documentId, tenantId);
         if (!"INDEXED".equals(document.indexStatus())) {
             throw new IllegalStateException(

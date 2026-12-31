@@ -1,6 +1,6 @@
 package com.foursshop.agent.application;
 
-import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
+import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.DealershipQueryMapper;
 import com.foursshop.agent.infrastructure.persistence.record.MaintenancePlanSummary;
 import com.foursshop.agent.infrastructure.persistence.record.PartSummary;
@@ -23,30 +23,29 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class DealershipQueryService {
 
-    private static final String DEMO_TENANT_CODE = "DEMO-4S";
     private static final int DEFAULT_LIMIT = 10;
     private static final int MAX_LIMIT = 50;
 
     private final DealershipQueryMapper queryMapper;
-    private final ConversationMapper conversationMapper;
+    private final AuthenticatedUserContext userContext;
 
     /**
      * Creates the query service.
      *
      * @param queryMapper tenant-scoped dealership SQL mapper
-     * @param conversationMapper mapper used to resolve the demo tenant UUID
+     * @param userContext verified tenant and role context
      * @implNote Called by Spring dependency injection at application startup.
      */
     public DealershipQueryService(
             DealershipQueryMapper queryMapper,
-            ConversationMapper conversationMapper
+            AuthenticatedUserContext userContext
     ) {
         this.queryMapper = queryMapper;
-        this.conversationMapper = conversationMapper;
+        this.userContext = userContext;
     }
 
     /**
-     * Searches vehicle master data within the demo tenant.
+     * Searches vehicle master data within the authenticated tenant.
      *
      * @param keyword VIN, plate, brand or model fragment
      * @param requestedLimit requested maximum number of rows
@@ -55,12 +54,13 @@ public class DealershipQueryService {
      *           requests a vehicle lookup.
      */
     public List<VehicleSummary> searchVehicles(String keyword, int requestedLimit) {
+        userContext.requireAnyRole("SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN", "PARTS_SPECIALIST", "STORE_MANAGER", "GROUP_ADMIN", "CUSTOMER");
         return queryMapper.searchVehicles(resolveTenantId(), requireKeyword(keyword),
                 normalizeLimit(requestedLimit));
     }
 
     /**
-     * Searches repair order status and diagnosis information.
+     * Searches repair order status and diagnosis information after role validation.
      *
      * @param keyword repair order number, VIN or plate fragment
      * @param requestedLimit requested maximum number of rows
@@ -68,12 +68,13 @@ public class DealershipQueryService {
      * @implNote Called by {@code DealershipReadTools.lookupRepairOrder}.
      */
     public List<RepairOrderSummary> searchRepairOrders(String keyword, int requestedLimit) {
+        userContext.requireAnyRole("SERVICE_ADVISOR", "TECHNICIAN", "STORE_MANAGER", "GROUP_ADMIN");
         return queryMapper.searchRepairOrders(resolveTenantId(), requireKeyword(keyword),
                 normalizeLimit(requestedLimit));
     }
 
     /**
-     * Searches spare-part catalogue and recorded stock quantity.
+     * Searches spare-part catalogue and recorded stock quantity after role validation.
      *
      * @param keyword part number, name or brand fragment
      * @param requestedLimit requested maximum number of rows
@@ -81,6 +82,7 @@ public class DealershipQueryService {
      * @implNote Called by {@code DealershipReadTools.searchParts}.
      */
     public List<PartSummary> searchParts(String keyword, int requestedLimit) {
+        userContext.requireAnyRole("PARTS_SPECIALIST", "SERVICE_ADVISOR", "TECHNICIAN", "STORE_MANAGER", "GROUP_ADMIN");
         return queryMapper.searchParts(resolveTenantId(), requireKeyword(keyword),
                 normalizeLimit(requestedLimit));
     }
@@ -100,23 +102,20 @@ public class DealershipQueryService {
         if (mileageKm < 0) {
             throw new IllegalArgumentException("Mileage must not be negative.");
         }
+        userContext.requireAnyRole("SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN", "STORE_MANAGER", "GROUP_ADMIN", "CUSTOMER");
         return queryMapper.findMaintenancePlans(resolveTenantId(), modelCode.trim(), mileageKm);
     }
 
     /**
-     * Resolves the demo tenant UUID without accepting a tenant ID from the model.
+     * Resolves the authenticated tenant UUID without accepting a tenant ID from the model.
      *
-     * @return active demo tenant UUID
-     * @throws IllegalStateException when demo tenant data has not been initialized
+     * @return authenticated tenant UUID
+     * @throws org.springframework.security.access.AccessDeniedException when no verified principal exists
      * @implNote Called internally by every public query method. Production code
-     *           must resolve the tenant from the authenticated security principal.
+     *           reads the tenant from the authenticated security principal.
      */
     private UUID resolveTenantId() {
-        UUID tenantId = conversationMapper.findTenantIdByCode(DEMO_TENANT_CODE);
-        if (tenantId == null) {
-            throw new IllegalStateException("Demo tenant is not initialized.");
-        }
-        return tenantId;
+        return userContext.requireUser().tenantId();
     }
 
     /**
