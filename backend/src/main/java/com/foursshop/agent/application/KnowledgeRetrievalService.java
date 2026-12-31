@@ -126,7 +126,7 @@ public class KnowledgeRetrievalService {
                     source.title(),
                     source.sourceName(),
                     source.version(),
-                    stringValue(metadata.get("domain")),
+                    source.domain(),
                     source.sourceAuthority(),
                     candidate.getText(),
                     candidate.getScore()

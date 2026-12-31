@@ -102,15 +102,19 @@
     <select id="findPublishedSources"
             resultType="com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource">
         SELECT
-            id,
-            title,
-            source_name AS "sourceName",
-            version,
-            document_type AS "documentType",
-            source_authority AS "sourceAuthority"
-        FROM knowledge.document
-        WHERE tenant_id = #{tenantId}
-          AND knowledge_base_id = #{knowledgeBaseId}
+            d.id,
+            d.title,
+            d.source_name AS "sourceName",
+            kb.domain,
+            d.version,
+            d.document_type AS "documentType",
+            d.source_authority AS "sourceAuthority"
+        FROM knowledge.document d
+        JOIN knowledge.knowledge_base kb
+          ON kb.id = d.knowledge_base_id
+         AND kb.tenant_id = d.tenant_id
+        WHERE d.tenant_id = #{tenantId}
+          AND d.knowledge_base_id = #{knowledgeBaseId}
           AND status = 'PUBLISHED'
           AND (effective_from IS NULL OR effective_from &lt;= CURRENT_DATE)
           AND (effective_to IS NULL OR effective_to &gt;= CURRENT_DATE)

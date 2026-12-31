@@ -100,6 +100,7 @@ class KnowledgeRetrievalServiceTest {
                         documentId,
                         "Official Maintenance Manual",
                         "maintenance-manual.pdf",
+                        "AFTER_SALES",
                         "2026.1",
                         "PARSED_DOCUMENT",
                         "INTERNAL"
