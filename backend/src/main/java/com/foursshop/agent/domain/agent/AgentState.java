@@ -22,7 +22,7 @@ public class AgentState extends org.bsc.langgraph4j.state.AgentState {
     public static final String AUTHORIZATION_STATUS = "authorizationStatus";
     public static final String RESULT_VALIDATION = "resultValidation";
     public static final String TASK_STATUS = "taskStatus";
-    public static final String PROGRESS_LISTENER = "progressListener";
+    public static final String PROGRESS_LISTENER_ID = "progressListenerId";
 
     /**
      * Creates the graph state from the initial node input map.
@@ -55,10 +55,8 @@ public class AgentState extends org.bsc.langgraph4j.state.AgentState {
      *           is supplied as initial graph state by AgentOrchestrator.run.
      */
     public void notifyProgress(String stage, String message) {
-        Object listener = value(PROGRESS_LISTENER).orElse(null);
-        if (listener instanceof AgentProgressListener progressListener) {
-            progressListener.onProgress(stage, message);
-        }
+        String listenerId = text(PROGRESS_LISTENER_ID);
+        AgentProgressListenerRegistry.publish(listenerId, stage, message);
     }
 
     /**

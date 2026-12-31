@@ -163,14 +163,18 @@ public class AgentOrchestrator {
             String recentHistory,
             AgentProgressListener progressListener
     ) {
+        String listenerId = UUID.randomUUID().toString();
+        AgentProgressListenerRegistry.register(
+                listenerId,
+                progressListener == null ? AgentProgressListener.NO_OP : progressListener
+        );
         try {
             AgentState state = graph.compile().invoke(Map.of(
                     AgentState.USER_MESSAGE, request.message(),
                     AgentState.SESSION_ID, request.sessionId(),
                     AgentState.SUMMARY, summary == null ? "" : summary,
                     AgentState.HISTORY, recentHistory == null ? "" : recentHistory,
-                    AgentState.PROGRESS_LISTENER, progressListener == null
-                            ? AgentProgressListener.NO_OP : progressListener
+                    AgentState.PROGRESS_LISTENER_ID, listenerId
             )).get();
 
             return new ChatResponse(
@@ -183,6 +187,8 @@ public class AgentOrchestrator {
             );
         } catch (Exception exception) {
             throw new IllegalStateException("Agent workflow execution failed", exception);
+        } finally {
+            AgentProgressListenerRegistry.remove(listenerId);
         }
     }
 
