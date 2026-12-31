@@ -3,7 +3,7 @@ import {
   Bot, CarFront, ClipboardList, Wrench, Send, Plus, Search, Settings2, LogOut
 } from "lucide-react";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; citations?: string[] };
 type ChatResponse = {
   sessionId: string;
   taskId: string;
@@ -262,7 +262,11 @@ export default function App() {
             setProgress(update.message);
           } else if (eventName === "task" && dataLine) {
             const data = JSON.parse(dataLine) as ChatResponse;
-            setMessages((current) => [...current, { role: "assistant", content: data.answer }]);
+            setMessages((current) => [...current, {
+              role: "assistant",
+              content: data.answer,
+              citations: data.citations
+            }]);
             assistantAdded = true;
           } else if (eventName === "error" && dataLine) {
             setMessages((current) => [...current, { role: "assistant", content: dataLine }]);
@@ -354,7 +358,14 @@ export default function App() {
             {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
                 <div className="avatar">{message.role === "assistant" ? <Bot size={18} /> : "我"}</div>
-                <div className="bubble">{message.content}</div>
+                <div className="message-content">
+                  <div className="bubble">{message.content}</div>
+                  {message.citations && message.citations.length > 0 &&
+                    <div className="citation-list">
+                      <strong>资料来源</strong>
+                      {message.citations.map((citation) => <span key={citation}>{citation}</span>)}
+                    </div>}
+                </div>
               </div>
             ))}
           </div>
