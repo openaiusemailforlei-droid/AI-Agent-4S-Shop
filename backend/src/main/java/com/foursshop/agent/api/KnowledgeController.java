@@ -2,6 +2,7 @@ package com.foursshop.agent.api;
 
 import com.foursshop.agent.application.DocumentIngestionService;
 import com.foursshop.agent.application.KnowledgeLifecycleService;
+import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -50,7 +52,7 @@ public class KnowledgeController {
      *           Delegates to KnowledgeLifecycleService.list.
      */
     @GetMapping
-    public java.util.List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary> list() {
+    public List<KnowledgeDocumentSummary> list() {
         return lifecycleService.list();
     }
 

@@ -1,6 +1,7 @@
 package com.foursshop.agent.infrastructure.persistence.mapper;
 
 import com.foursshop.agent.infrastructure.persistence.record.KnowledgeChunkRow;
+import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -141,8 +142,7 @@ public interface KnowledgeMapper {
      * @implNote Called by KnowledgeLifecycleService.list before returning the
      *           knowledge catalogue to an authenticated dealership user.
      */
-    List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary>
-    findDocumentsForTenant(@Param("tenantId") UUID tenantId);
+    List<KnowledgeDocumentSummary> findDocumentsForTenant(@Param("tenantId") UUID tenantId);
 
     /**
      * Resolves which vector-search document IDs are currently published and effective.

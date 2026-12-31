@@ -3,9 +3,11 @@ package com.foursshop.agent.application;
 import com.foursshop.agent.security.AuthenticatedUserContext;
 import com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper;
 import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentRow;
+import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -44,7 +46,7 @@ public class KnowledgeLifecycleService {
      * @implNote Called by KnowledgeController.list. The tenant is resolved from
      *           the verified JWT principal and is never accepted from query parameters.
      */
-    public java.util.List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary> list() {
+    public List<KnowledgeDocumentSummary> list() {
         UUID tenantId = userContext.requireAnyRole(
                 "SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN",
                 "PARTS_SPECIALIST", "STORE_MANAGER", "GROUP_ADMIN"
