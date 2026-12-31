@@ -47,3 +47,9 @@ management:
 logging:
   level:
     com.foursshop.agent: INFO
+
+security:
+  jwt:
+    # Development-only key. Set JWT_SECRET to a private Base64 key in deployed environments.
+    secret: ${JWT_SECRET:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}

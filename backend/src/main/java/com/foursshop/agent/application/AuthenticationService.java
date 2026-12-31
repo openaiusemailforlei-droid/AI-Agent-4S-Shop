@@ -42,14 +42,15 @@ public class AuthenticationService {
     /**
      * Authenticates a username/password pair and returns an access token.
      *
+     * @param tenantCode tenant business code
      * @param username login name
      * @param password raw password supplied over HTTPS
      * @return token, expiration and non-sensitive user profile
      * @throws BadCredentialsException when the account or password is invalid
      * @implNote Called by AuthController.login. The password hash is never returned.
      */
-    public LoginResult login(String username, String password) {
-        UserAccountRow account = authMapper.findByUsername(username);
+    public LoginResult login(String tenantCode, String username, String password) {
+        UserAccountRow account = authMapper.findByUsername(tenantCode, username);
         if (account == null || !passwordEncoder.matches(password, account.passwordHash())) {
             throw new BadCredentialsException("Invalid username or password.");
         }

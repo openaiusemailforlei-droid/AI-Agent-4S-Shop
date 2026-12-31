@@ -36,6 +36,7 @@ public class AuthController {
      */
     @PostMapping("/login")
     public AuthenticationService.LoginResult login(@Valid @RequestBody LoginRequest request) {
-        return authenticationService.login(request.username(), request.password());
+        return authenticationService.login(
+                request.tenantCode(), request.username(), request.password());
     }
 }

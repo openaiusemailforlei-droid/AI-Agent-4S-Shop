@@ -15,9 +15,12 @@
             u.status,
             COALESCE(string_agg(r.role_code, ',' ORDER BY r.role_code), '') AS "roleCodes"
         FROM iam.app_user u
+        JOIN iam.tenant t ON t.id = u.tenant_id
         LEFT JOIN iam.user_role ur ON ur.user_id = u.id
         LEFT JOIN iam.role r ON r.id = ur.role_id
         WHERE u.username = #{username}
+          AND t.tenant_code = #{tenantCode}
+          AND t.status = 'ACTIVE'
           AND u.status = 'ACTIVE'
         GROUP BY u.id, u.tenant_id, u.username, u.display_name, u.password_hash, u.status
         LIMIT 1
