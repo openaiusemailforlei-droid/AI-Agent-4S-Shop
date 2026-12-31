@@ -72,7 +72,9 @@ is not enabled yet.
 
 ## Current implemented scope
 
-- LangGraph4j single-Agent graph with Skill recognition.
+- LangGraph4j single-Agent graph with Skill recognition and deterministic read-only
+  database lookup fallback for vehicle, repair, parts and maintenance requests
+  when no chat-model API key is configured.
 - Skill metadata loaded from PostgreSQL for progressive disclosure.
 - PostgreSQL durable conversation messages and task lifecycle records.
 - Redis bounded recent-message cache.
