@@ -131,7 +131,7 @@ public class DocumentIngestionService {
             }
 
             // The same UUID links PostgreSQL chunk metadata to the Milvus vector record.
-            vectorDocuments.add(new Document(content, Map.of(
+            vectorDocuments.add(new Document(chunkId.toString(), content, Map.of(
                     "tenant_id", tenantId.toString(),
                     "knowledge_base_id", knowledgeBaseId.toString(),
                     "document_id", documentId.toString(),

@@ -77,10 +77,15 @@ public class ChatApplicationService {
         try {
             // Invoke the LangGraph4j graph only after the incoming turn and task are durable.
             ChatResponse graphResponse = orchestrator.run(request);
+            // Persist the assistant message before closing the task lifecycle.
+            // If message persistence fails, the task remains RUNNING and can be marked FAILED.
+            persistMessage(request.sessionId(), "ASSISTANT", graphResponse.answer());
+            appendCacheSafely(request.sessionId(), "ASSISTANT", graphResponse.answer());
+
             completeTask(taskId, graphResponse.answer(), graphResponse.intent());
 
             // The persisted task UUID is the canonical task identifier returned to the UI.
-            ChatResponse response = new ChatResponse(
+            return new ChatResponse(
                     request.sessionId(),
                     taskId.toString(),
                     graphResponse.status(),
@@ -88,10 +93,6 @@ public class ChatApplicationService {
                     graphResponse.intent(),
                     graphResponse.citations()
             );
-
-            persistMessage(request.sessionId(), "ASSISTANT", response.answer());
-            appendCacheSafely(request.sessionId(), "ASSISTANT", response.answer());
-            return response;
         } catch (RuntimeException exception) {
             failTask(taskId, "AGENT_EXECUTION_FAILED");
             throw exception;
