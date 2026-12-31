@@ -68,6 +68,7 @@ model-year, mileage or appointment time.
 
 | Spring AI tool | Tool method | Application service | Mapper method | SQL file |
 |---|---|---|---|---|
+| vehicle_model_search | `DealershipReadTools.searchVehicleModels` | `DealershipQueryService.searchVehicleModels` | `DealershipQueryMapper.searchVehicleModels` | `DealershipQueryMapper.xml` |
 | vehicle_lookup | `DealershipReadTools.lookupVehicle` | `DealershipQueryService.searchVehicles` | `DealershipQueryMapper.searchVehicles` | `DealershipQueryMapper.xml` |
 | repair_order_lookup | `DealershipReadTools.lookupRepairOrder` | `DealershipQueryService.searchRepairOrders` | `DealershipQueryMapper.searchRepairOrders` | `DealershipQueryMapper.xml` |
 | parts_search | `DealershipReadTools.searchParts` | `DealershipQueryService.searchParts` | `DealershipQueryMapper.searchParts` | `DealershipQueryMapper.xml` |

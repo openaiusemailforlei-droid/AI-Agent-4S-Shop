@@ -28,6 +28,7 @@ PostgreSQL executes initialization scripts in filename order:
 - 004_knowledge_index_status.sql: document indexing lifecycle fields
 - 005_demo_login.sql: local demo login account and roles
 - 006_skill_required_fields.sql: required-field metadata for Agent clarification
+- 007_vehicle_model_catalog.sql: synthetic pre-sales model catalogue (not OEM pricing or availability)
 
 All sample records belong to the synthetic DEMO-4S tenant.
 
@@ -77,9 +78,10 @@ is not enabled yet.
   when no chat-model API key is configured.
 - Skill metadata loaded from PostgreSQL for progressive disclosure.
 - PostgreSQL durable conversation messages and task lifecycle records.
+- Synthetic pre-sales vehicle catalogue with tenant-scoped search.
 - Redis bounded recent-message cache.
-- Four Spring AI read-only business tools: vehicle lookup, repair order lookup,
-  parts search and maintenance-plan lookup.
+- Spring AI read-only business tools: vehicle-model catalogue, vehicle lookup,
+  repair order lookup, parts search, maintenance-plan lookup and knowledge search.
 - Tenant-scoped MyBatis XML queries.
 - LlamaParse ingestion into PostgreSQL document/chunk metadata and Milvus vectors.
 - DRAFT -> PUBLISHED -> REVOKED knowledge lifecycle with PostgreSQL tenant,
