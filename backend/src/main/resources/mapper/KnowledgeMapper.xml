@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.KnowledgeMapper">
+
+    <select id="findKnowledgeBaseId" resultType="java.util.UUID">
+        SELECT id
+        FROM knowledge.knowledge_base
+        WHERE tenant_id = #{tenantId}
+          AND knowledge_base_code = #{knowledgeBaseCode}
+          AND status = 'ACTIVE'
+    </select>
+
+    <insert id="insertDocument">
+        INSERT INTO knowledge.document (
+            id, tenant_id, knowledge_base_id, title, source_name,
+            document_type, version, status, checksum, source_authority,
+            index_status, created_at
+        )
+        VALUES (
+            #{documentId}, #{tenantId}, #{knowledgeBaseId}, #{title}, #{sourceName},
+            'PARSED_DOCUMENT', #{version}, 'DRAFT', #{checksum}, 'INTERNAL',
+            'PENDING', now()
+        )
+    </insert>
+
+    <insert id="insertChunk">
+        INSERT INTO knowledge.document_chunk (
+            id, document_id, chunk_no, content, metadata_json, vector_id, checksum, created_at
+        )
+        VALUES (
+            #{chunkId},
+            #{documentId},
+            #{chunkNo},
+            #{content},
+            jsonb_build_object(
+                'tenant_id', #{tenantId}::text,
+                'knowledge_base_id', #{knowledgeBaseId}::text,
+                'document_id', #{documentId}::text,
+                'domain', #{domain},
+                'version', #{version},
+                'chunk_no', #{chunkNo}
+            ),
+            #{chunkId}::text,
+            encode(digest(#{content}, 'sha256'), 'hex'),
+            now()
+        )
+    </insert>
+
+    <update id="updateIndexStatus">
+        UPDATE knowledge.document
+        SET index_status = #{indexStatus},
+            embedding_model = #{embeddingModel}
+        WHERE id = #{documentId}
+    </update>
+
+    <select id="findChunksByDocumentId"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.KnowledgeChunkRow">
+        SELECT
+            id,
+            document_id AS "documentId",
+            chunk_no AS "chunkNo",
+            content
+        FROM knowledge.document_chunk
+        WHERE document_id = #{documentId}
+        ORDER BY chunk_no ASC
+    </select>
+</mapper>

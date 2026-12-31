@@ -17,6 +17,20 @@ spring:
       chat:
         options:
           model: ${OPENAI_MODEL:gpt-4o-mini}
+      embedding:
+        options:
+          model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      milvus:
+        client:
+          host: ${MILVUS_HOST:localhost}
+          port: ${MILVUS_PORT:19530}
+        databaseName: ${MILVUS_DATABASE:default}
+        collectionName: ${MILVUS_COLLECTION:foursshop_knowledge}
+        embeddingDimension: 1536
+        indexType: IVF_FLAT
+        metricType: COSINE
+        initializeSchema: true
 mybatis:
   mapper-locations: classpath:/mapper/*.xml
   configuration:
