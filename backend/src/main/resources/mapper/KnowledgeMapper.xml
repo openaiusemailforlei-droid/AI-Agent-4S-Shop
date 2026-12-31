@@ -94,10 +94,24 @@
           AND status IN ('DRAFT', 'PUBLISHED')
     </update>
 
-    <select id="findPublishedDocumentIds" resultType="java.util.UUID">
-        SELECT id
+    <!--
+      PostgreSQL is the final authorization boundary for vector candidates.
+      Tenant and knowledge-base predicates are repeated here intentionally:
+      Milvus metadata alone must never authorize disclosure of document text.
+    -->
+    <select id="findPublishedSources"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource">
+        SELECT
+            id,
+            title,
+            source_name AS "sourceName",
+            version,
+            document_type AS "documentType",
+            source_authority AS "sourceAuthority"
         FROM knowledge.document
-        WHERE status = 'PUBLISHED'
+        WHERE tenant_id = #{tenantId}
+          AND knowledge_base_id = #{knowledgeBaseId}
+          AND status = 'PUBLISHED'
           AND (effective_from IS NULL OR effective_from &lt;= CURRENT_DATE)
           AND (effective_to IS NULL OR effective_to &gt;= CURRENT_DATE)
           AND id IN

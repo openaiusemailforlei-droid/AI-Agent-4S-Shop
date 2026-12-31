@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -104,22 +103,31 @@ public class KnowledgeRetrievalService {
         if (candidateDocumentIds.isEmpty()) {
             return List.of();
         }
-        Set<UUID> publishedIds = new HashSet<>(
-                knowledgeMapper.findPublishedDocumentIds(candidateDocumentIds));
+        Map<UUID, com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource>
+                publishedSources = knowledgeMapper.findPublishedSources(
+                        tenantId, knowledgeBaseId, candidateDocumentIds).stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource::id,
+                                source -> source
+                        ));
 
         List<KnowledgeHit> hits = new ArrayList<>();
         for (Document candidate : candidates) {
             Map<String, Object> metadata = candidate.getMetadata();
             UUID documentId = parseUuid(metadata.get("document_id"));
-            if (documentId == null || !publishedIds.contains(documentId)) {
+            var source = documentId == null ? null : publishedSources.get(documentId);
+            if (source == null) {
                 continue;
             }
 
             hits.add(new KnowledgeHit(
                     documentId.toString(),
-                    candidate.getText(),
-                    stringValue(metadata.get("version")),
+                    source.title(),
+                    source.sourceName(),
+                    source.version(),
                     stringValue(metadata.get("domain")),
+                    source.sourceAuthority(),
+                    candidate.getText(),
                     candidate.getScore()
             ));
         }
@@ -236,15 +244,22 @@ public class KnowledgeRetrievalService {
      *
      * @param documentId source document UUID
      * @param content retrieved chunk text
-     * @param version source document version
-     * @param domain business domain
+     * @param title source document title loaded from PostgreSQL
+     * @param sourceName original uploaded filename
+     * @param version authoritative source document version
+     * @param domain business domain from indexed metadata
+     * @param sourceAuthority source trust category from PostgreSQL
+     * @param content retrieved chunk text
      * @param score semantic similarity score, if supplied by the vector store
      */
     public record KnowledgeHit(
             String documentId,
-            String content,
+            String title,
+            String sourceName,
             String version,
             String domain,
+            String sourceAuthority,
+            String content,
             Double score
     ) {
     }

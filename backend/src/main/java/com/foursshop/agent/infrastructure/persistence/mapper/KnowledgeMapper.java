@@ -140,5 +140,10 @@ public interface KnowledgeMapper {
      * @return IDs whose database publication status and effective dates allow retrieval
      * @implNote Called by KnowledgeRetrievalService after vector similarity search.
      */
-    List<UUID> findPublishedDocumentIds(@Param("documentIds") List<UUID> documentIds);
+    List<com.foursshop.agent.infrastructure.persistence.record.PublishedKnowledgeSource>
+    findPublishedSources(
+            @Param("tenantId") UUID tenantId,
+            @Param("knowledgeBaseId") UUID knowledgeBaseId,
+            @Param("documentIds") List<UUID> documentIds
+    );
 }
