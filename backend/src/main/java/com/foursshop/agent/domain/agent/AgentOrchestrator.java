@@ -66,6 +66,7 @@ public class AgentOrchestrator {
 
         graph = new StateGraph<>(AgentState::new)
                 .addNode("intent_recognition", (state, config) -> {
+                    state.notifyProgress("INTENT_RECOGNITION", "正在识别业务意图和匹配服务能力");
                     SkillDefinition skill = skillRegistry.resolve(
                             state.text(AgentState.USER_MESSAGE)).orElse(null);
 
@@ -78,6 +79,7 @@ public class AgentOrchestrator {
                     ));
                 })
                 .addNode("parameter_validation", (state, config) -> {
+                    state.notifyProgress("PARAMETER_VALIDATION", "正在检查查询所需的车辆和业务信息");
                     List<String> missing = findMissingFields(
                             state.text(AgentState.REQUIRED_FIELDS),
                             state.text(AgentState.USER_MESSAGE));
@@ -87,6 +89,7 @@ public class AgentOrchestrator {
                     ));
                 })
                 .addNode("ask_user", (state, config) -> {
+                    state.notifyProgress("ASK_USER", "正在确认是否还需要补充信息");
                     if (!Boolean.parseBoolean(state.text(AgentState.NEEDS_USER_INPUT))) {
                         return CompletableFuture.completedFuture(Map.of());
                     }
@@ -96,6 +99,7 @@ public class AgentOrchestrator {
                     ));
                 })
                 .addNode("authorization", (state, config) -> {
+                    state.notifyProgress("AUTHORIZATION", "正在校验当前用户的访问身份");
                     // The user identity and tenant are sourced from a verified JWT principal.
                     userContext.requireUser();
                     return CompletableFuture.completedFuture(Map.of(
@@ -103,6 +107,7 @@ public class AgentOrchestrator {
                     ));
                 })
                 .addNode("workflow_execution", (state, config) -> {
+                    state.notifyProgress("WORKFLOW_EXECUTION", "正在执行查询或生成答复");
                     if (Boolean.parseBoolean(state.text(AgentState.NEEDS_USER_INPUT))) {
                         return CompletableFuture.completedFuture(Map.of());
                     }
@@ -111,6 +116,7 @@ public class AgentOrchestrator {
                     ));
                 })
                 .addNode("result_validation", (state, config) -> {
+                    state.notifyProgress("RESULT_VALIDATION", "正在检查答复内容和业务结果");
                     String answer = state.text(AgentState.ANSWER);
                     if (answer.isBlank()) {
                         answer = "当前无法生成可靠答复，请补充信息或稍后重试。";
@@ -123,8 +129,10 @@ public class AgentOrchestrator {
                                     ? "WAITING_USER_INPUT" : "COMPLETED"
                     ));
                 })
-                .addNode("completed", (state, config) ->
-                        CompletableFuture.completedFuture(Map.of("graphCompleted", true)))
+                .addNode("completed", (state, config) -> {
+                    state.notifyProgress("COMPLETED", "处理完成");
+                    return CompletableFuture.completedFuture(Map.of("graphCompleted", true));
+                })
                 .addEdge(START, "intent_recognition")
                 .addEdge("intent_recognition", "parameter_validation")
                 .addEdge("parameter_validation", "ask_user")
@@ -141,19 +149,27 @@ public class AgentOrchestrator {
      * @param request validated chat request
      * @param summary durable long-term conversation summary
      * @param recentHistory bounded recent conversation turns
+     * @param progressListener request-scoped workflow progress callback
      * @return response with task status, answer and recognized intent
      * @throws IllegalStateException when graph execution fails
      * @implNote Called by ChatApplicationService.chat after the user message and task
      *           have been persisted. WAITING_USER_INPUT is returned when required
      *           business fields are missing.
      */
-    public ChatResponse run(ChatRequest request, String summary, String recentHistory) {
+    public ChatResponse run(
+            ChatRequest request,
+            String summary,
+            String recentHistory,
+            AgentProgressListener progressListener
+    ) {
         try {
             AgentState state = graph.compile().invoke(Map.of(
                     AgentState.USER_MESSAGE, request.message(),
                     AgentState.SESSION_ID, request.sessionId(),
                     AgentState.SUMMARY, summary == null ? "" : summary,
-                    AgentState.HISTORY, recentHistory == null ? "" : recentHistory
+                    AgentState.HISTORY, recentHistory == null ? "" : recentHistory,
+                    AgentState.PROGRESS_LISTENER, progressListener == null
+                            ? AgentProgressListener.NO_OP : progressListener
             )).get();
 
             return new ChatResponse(

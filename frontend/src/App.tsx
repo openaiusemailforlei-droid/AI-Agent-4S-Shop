@@ -42,6 +42,7 @@ export default function App() {
   ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
 
   async function login(event: FormEvent) {
@@ -88,7 +89,7 @@ export default function App() {
     setInput("");
     setBusy(true);
     try {
-      const response = await fetch("/api/v1/chat", {
+      const response = await fetch("/api/v1/chat/stream", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -101,8 +102,46 @@ export default function App() {
         throw new Error("登录状态已失效，请重新登录。");
       }
       if (!response.ok) throw new Error("服务暂时不可用，请稍后重试。");
-      const data = await response.json() as ChatResponse;
-      setMessages((current) => [...current, { role: "assistant", content: data.answer }]);
+      if (!response.body) throw new Error("当前浏览器不支持流式响应。");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let assistantAdded = false;
+
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+
+        let boundary = buffer.indexOf("\\n\\n");
+        while (boundary >= 0) {
+          const eventBlock = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const eventName = eventBlock.split("\\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
+          const dataLine = eventBlock.split("\\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
+
+          if (eventName === "progress" && dataLine) {
+            const update = JSON.parse(dataLine) as { stage: string; message: string };
+            setProgress(update.message);
+          } else if (eventName === "task" && dataLine) {
+            const data = JSON.parse(dataLine) as ChatResponse;
+            setMessages((current) => [...current, { role: "assistant", content: data.answer }]);
+            assistantAdded = true;
+          } else if (eventName === "error" && dataLine) {
+            setMessages((current) => [...current, { role: "assistant", content: dataLine }]);
+            assistantAdded = true;
+          }
+          boundary = buffer.indexOf("\\n\\n");
+        }
+      }
+
+      if (!assistantAdded) {
+        setMessages((current) => [...current, {
+          role: "assistant",
+          content: "任务已结束，但没有收到有效答复，请稍后重试。"
+        }]);
+      }
     } catch (error) {
       setMessages((current) => [
         ...current,
@@ -110,6 +149,7 @@ export default function App() {
       ]);
     } finally {
       setBusy(false);
+      setProgress("");
     }
   }
 
@@ -190,6 +230,7 @@ export default function App() {
           )}
         </section>
         <form className="composer" onSubmit={submit}>
+          {busy && <div className="progress-label">{progress || "正在启动智能工作流..."}</div>}
           <textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}

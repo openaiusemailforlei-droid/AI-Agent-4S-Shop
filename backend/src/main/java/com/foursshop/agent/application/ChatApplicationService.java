@@ -3,6 +3,7 @@ package com.foursshop.agent.application;
 import com.foursshop.agent.application.dto.ChatRequest;
 import com.foursshop.agent.application.dto.ChatResponse;
 import com.foursshop.agent.domain.agent.AgentOrchestrator;
+import com.foursshop.agent.domain.agent.AgentProgressListener;
 import com.foursshop.agent.infrastructure.memory.ConversationMemoryService;
 import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
 import com.foursshop.agent.infrastructure.persistence.mapper.WorkflowTaskMapper;
@@ -75,6 +76,19 @@ public class ChatApplicationService {
      *           the verified JWT principal, never from request JSON or LLM output.
      */
     public ChatResponse chat(ChatRequest request) {
+        return chat(request, AgentProgressListener.NO_OP);
+    }
+
+    /**
+     * Executes a chat turn while publishing LangGraph node progress to an optional listener.
+     *
+     * @param request validated chat input
+     * @param progressListener request-scoped workflow progress callback
+     * @return persisted task and assistant response
+     * @implNote Called by the synchronous chat method with a no-op listener or by
+     *           stream with an SSE-backed listener.
+     */
+    private ChatResponse chat(ChatRequest request, AgentProgressListener progressListener) {
         AuthenticatedUser user = userContext.requireUser();
         UUID sessionId = toInternalSessionId(user, request.sessionId());
 
@@ -88,7 +102,7 @@ public class ChatApplicationService {
         UUID taskId = createTask(user.tenantId(), sessionId, request.message());
         try {
             // Invoke the LangGraph4j graph only after the incoming turn and task are durable.
-            ChatResponse graphResponse = orchestrator.run(request, summary, recentHistory);
+            ChatResponse graphResponse = orchestrator.run(request, summary, recentHistory, progressListener);
 
             // Persist the assistant message before closing the task lifecycle.
             persistMessage(sessionId, user, "ASSISTANT", graphResponse.answer());
@@ -122,7 +136,14 @@ public class ChatApplicationService {
         SseEmitter emitter = new SseEmitter(120_000L);
         agentExecutor.execute(() -> {
             try {
-                ChatResponse result = chat(request);
+                ChatResponse result = chat(request, (stage, message) -> {
+                    try {
+                        emitter.send(SseEmitter.event().name("progress")
+                                .data(java.util.Map.of("stage", stage, "message", message)));
+                    } catch (IOException ignored) {
+                        // Client disconnect does not cancel an already accepted business task.
+                    }
+                });
                 emitter.send(SseEmitter.event().name("task").data(result));
                 emitter.send(SseEmitter.event().name("done").data("[DONE]"));
                 emitter.complete();
