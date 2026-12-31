@@ -327,12 +327,12 @@ public class AgentOrchestrator {
                     yield "未在当前门店数据库中找到匹配车辆：" + identifier;
                 }
                 yield vehicles.stream().map(vehicle ->
-                        "车辆档案：\\nVIN：" + vehicle.vin()
-                                + "\\n车牌：" + vehicle.plateNo()
-                                + "\\n品牌/车型：" + vehicle.brand() + " " + vehicle.model()
-                                + "\\n年款/配置：" + vehicle.modelYear() + " " + vehicle.trimName()
-                                + "\\n登记里程：" + vehicle.mileageKm() + " 公里"
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                        "车辆档案：\nVIN：" + vehicle.vin()
+                                + "\n车牌：" + vehicle.plateNo()
+                                + "\n品牌/车型：" + vehicle.brand() + " " + vehicle.model()
+                                + "\n年款/配置：" + vehicle.modelYear() + " " + vehicle.trimName()
+                                + "\n登记里程：" + vehicle.mileageKm() + " 公里"
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             case "repair" -> {
                 String identifier = extractVehicleIdentifier(message);
@@ -345,12 +345,12 @@ public class AgentOrchestrator {
                 }
                 yield orders.stream().map(order ->
                         "维修工单：" + order.orderNo()
-                                + "\\n车辆：" + order.model() + " / " + order.vin()
-                                + "\\n当前状态：" + order.status()
-                                + "\\n维修记录：" + order.diagnosis()
-                                + "\\n预估金额：" + (order.estimatedAmount() == null
+                                + "\n车辆：" + order.model() + " / " + order.vin()
+                                + "\n当前状态：" + order.status()
+                                + "\n维修记录：" + order.diagnosis()
+                                + "\n预估金额：" + (order.estimatedAmount() == null
                                 ? "尚未提供" : order.estimatedAmount())
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             case "parts" -> {
                 String keyword = extractPartKeyword(message);
@@ -360,12 +360,12 @@ public class AgentOrchestrator {
                 }
                 yield parts.stream().map(part ->
                         "配件：" + part.partName()
-                                + "\\n配件编号：" + part.partNo()
-                                + "\\n品牌：" + part.brand()
-                                + "\\n数据库记录单价：" + part.unitPrice()
-                                + "\\n数据库记录库存：" + part.stockQty()
+                                + "\n配件编号：" + part.partNo()
+                                + "\n品牌：" + part.brand()
+                                + "\n数据库记录单价：" + part.unitPrice()
+                                + "\n数据库记录库存：" + part.stockQty()
                                 + "（该数量不是锁定库存）"
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             case "maintenance" -> {
                 String modelCode = extractModelCode(message);
@@ -379,12 +379,12 @@ public class AgentOrchestrator {
                             + " 公里对应的保养计划，请联系服务顾问确认。";
                 }
                 yield plans.stream().map(plan ->
-                        plan.planName() + "\\n适用车型：" + plan.modelCode()
-                                + "\\n适用里程：" + plan.mileageFromKm() + "-"
+                        plan.planName() + "\n适用车型：" + plan.modelCode()
+                                + "\n适用里程：" + plan.mileageFromKm() + "-"
                                 + plan.mileageToKm() + " 公里"
-                                + "\\n建议周期：" + plan.intervalMonths() + " 个月"
-                                + "\\n保养项目：" + plan.serviceItems()
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                                + "\n建议周期：" + plan.intervalMonths() + " 个月"
+                                + "\n保养项目：" + plan.serviceItems()
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             case "knowledge" -> {
                 var hits = dealershipReadTools.searchKnowledge(message, null);
@@ -393,8 +393,8 @@ public class AgentOrchestrator {
                 }
                 yield hits.stream().map(hit ->
                         "来源：" + hit.title() + "（版本 " + hit.version() + "，"
-                                + hit.sourceAuthority() + "）\\n" + hit.content()
-                ).collect(java.util.stream.Collectors.joining("\\n\\n"));
+                                + hit.sourceAuthority() + "）\n" + hit.content()
+                ).collect(java.util.stream.Collectors.joining("\n\n"));
             }
             default -> "已识别您的需求类型：" + state.text(AgentState.SKILL_DESCRIPTION)
                     + "。当前演示环境未配置可执行该业务的只读数据接口，"
