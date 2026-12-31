@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.SkillMapper">
+
+    <select id="findEnabledSkills"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.SkillRow">
+        SELECT
+            skill_code AS "skillCode",
+            domain,
+            description,
+            trigger_terms AS "triggerTermsPipeDelimited",
+            tool_names AS "toolNamesPipeDelimited"
+        FROM agent.skill_definition
+        WHERE enabled = TRUE
+        ORDER BY priority ASC, skill_code ASC
+    </select>
+</mapper>

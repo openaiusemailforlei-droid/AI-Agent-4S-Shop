@@ -1,4 +1,21 @@
 package com.foursshop.agent.domain.skill;
+
 import java.util.List;
-/** Metadata-only capability description; full skill instructions are loaded only after selection. */
-public record SkillDefinition(String id,String domain,String description,List<String> triggerTerms,List<String> toolNames) {}
+
+/**
+ * Lightweight domain representation of a business capability.
+ *
+ * @param id stable Skill code stored in PostgreSQL
+ * @param domain business domain, such as SALES or AFTER_SALES
+ * @param description short description exposed during planning
+ * @param triggerTerms keywords used by the first-stage deterministic matcher
+ * @param toolNames identifiers of tools that may be considered after authorization
+ */
+public record SkillDefinition(
+        String id,
+        String domain,
+        String description,
+        List<String> triggerTerms,
+        List<String> toolNames
+) {
+}
