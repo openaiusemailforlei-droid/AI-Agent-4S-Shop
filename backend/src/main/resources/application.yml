@@ -21,6 +21,10 @@ mybatis:
   mapper-locations: classpath:/mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
+llama:
+  parse:
+    api-key: ${LLAMA_CLOUD_API_KEY:}
+    base-url: ${LLAMA_PARSE_BASE_URL:https://api.cloud.llamaindex.ai}
 management:
   endpoints:
     web:
