@@ -10,6 +10,7 @@ import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -279,7 +280,11 @@ public class AgentOrchestrator {
      */
     private String composeAnswer(AgentState state) {
         if (chatClient == null) {
-            return composeDeterministicReadAnswer(state);
+            try {
+                return composeDeterministicReadAnswer(state);
+            } catch (AccessDeniedException exception) {
+                return "当前账号没有访问该业务数据的权限，请联系门店工作人员。";
+            }
         }
 
         try {
