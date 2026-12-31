@@ -46,13 +46,6 @@ public class AgentState extends org.bsc.langgraph4j.state.AgentState {
     }
 
     /**
-     * Reads a state value as a string list without unchecked casts at call sites.
-     *
-     * @param key state key constant
-     * @return immutable string list, or an empty list when absent
-     * @implNote Called by the ask_user graph node for missing-field clarification.
-     */
-    /**
      * Publishes a workflow stage update to the caller when a listener is present.
      *
      * @param stage stable workflow stage identifier
