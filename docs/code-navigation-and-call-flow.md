@@ -126,7 +126,17 @@ as an explicit SQL parameter. Role checks are performed in the application servi
 - LangGraph4j: in-process graph orchestration. Durable checkpoint/replay and
   human-assisted resume remain future work.
 
-## 8. Current safety boundary
+## 8. Task centre call chain
+
+1. React Task Centre sends `GET /api/v1/tasks?limit=50` with the Bearer token.
+2. `TaskController.list` delegates to `WorkflowTaskQueryService.listRecentTasks`.
+3. The service obtains tenant ID and user ID from the verified JWT principal.
+4. `WorkflowTaskQueryMapper.findRecentTasks` joins `workflow.task` to
+   `agent.conversation_session` and filters by both tenant ID and session owner.
+5. The API returns at most 100 newest task summaries; React displays request,
+   status, answer/error code and task ID.
+
+## 9. Current safety boundary
 
 - Only read-only business tools are registered.
 - No booking, order update, inventory adjustment or customer mutation tool exists.

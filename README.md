@@ -99,7 +99,8 @@ is not enabled yet.
 - Bounded recent conversation history, durable PostgreSQL fallback and periodic
   LLM-generated long-term summaries.
 - SSE graph-stage progress plus durable workflow.task_step lifecycle records.
-- React JWT login and SSE chat workspace with visible Agent progress.
+- React JWT login, SSE chat workspace, authenticated task centre and visible
+  Agent progress.
 - CI build workflows for backend and frontend.
 
 Business write operations remain disabled. Appointment creation, order changes,
