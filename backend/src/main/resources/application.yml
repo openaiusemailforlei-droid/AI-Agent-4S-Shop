@@ -1,0 +1,32 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: ai-agent-4s-shop
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/foursshop}
+    username: ${DB_USERNAME:foursshop}
+    password: ${DB_PASSWORD:foursshop}
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4o-mini}
+mybatis:
+  mapper-locations: classpath:/mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+logging:
+  level:
+    com.foursshop.agent: INFO
