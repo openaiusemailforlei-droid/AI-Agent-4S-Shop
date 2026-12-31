@@ -39,6 +39,7 @@ Initialization scripts run in this order:
 - 005_demo_login.sql: local demo login account and roles
 - 006_skill_required_fields.sql: required-field metadata for Agent clarification
 - 007_vehicle_model_catalog.sql: synthetic pre-sales model catalogue (not OEM pricing or availability)
+- 008_workflow_reliability.sql: durable attempts, checkpoints, human handoff, compensation and outbox schema
 
 All sample records belong to the synthetic DEMO-4S tenant.
 
@@ -106,8 +107,12 @@ is not enabled yet.
 - CI build workflows for backend and frontend.
 
 Business write operations remain disabled. Appointment creation, order changes,
-inventory mutations, explicit confirmation/resume, compensation and durable
-LangGraph checkpoint/replay are not yet enabled. RAG ingestion is a synchronous
+inventory mutations, confirmation/resume APIs, compensation execution and durable
+LangGraph checkpoint/replay are not yet enabled. The workflow reliability schema
+now persists attempt history, checkpoint payloads, human handoff, compensation
+instructions and outbox events; application workers and APIs must still be added
+before those capabilities can be used. The schema alone does not execute retries
+or guarantee exactly-once external side effects. RAG ingestion is a synchronous
 DRAFT pipeline; a production outbox/re-index worker is still needed to guarantee
 recovery from partial Milvus outages. JWT login, tenant scoping and role checks are implemented as the
 current IAM baseline; refresh-token rotation, password reset and production
@@ -123,5 +128,5 @@ Every service, controller, mapper and tool method documents:
 
 All SQL statements belong in MyBatis XML files. Do not embed SQL in Java methods.
 
-See docs/code-navigation-and-call-flow.md, docs/architecture.md, and
-docs/knowledge-ingestion.md.
+See docs/code-navigation-and-call-flow.md, docs/architecture.md,
+docs/knowledge-ingestion.md, and docs/workflow-reliability-and-recovery.md.
