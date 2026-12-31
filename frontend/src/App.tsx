@@ -111,15 +111,18 @@ export default function App() {
 
       while (true) {
         const chunk = await reader.read();
-        if (chunk.done) break;
+        if (chunk.done) {
+          buffer += decoder.decode();
+          break;
+        }
         buffer += decoder.decode(chunk.value, { stream: true });
 
-        let boundary = buffer.indexOf("\\n\\n");
+        let boundary = buffer.indexOf("\n\n");
         while (boundary >= 0) {
           const eventBlock = buffer.slice(0, boundary);
           buffer = buffer.slice(boundary + 2);
-          const eventName = eventBlock.split("\\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
-          const dataLine = eventBlock.split("\\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
+          const eventName = eventBlock.split("\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
+          const dataLine = eventBlock.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim();
 
           if (eventName === "progress" && dataLine) {
             const update = JSON.parse(dataLine) as { stage: string; message: string };
@@ -132,7 +135,7 @@ export default function App() {
             setMessages((current) => [...current, { role: "assistant", content: dataLine }]);
             assistantAdded = true;
           }
-          boundary = buffer.indexOf("\\n\\n");
+          boundary = buffer.indexOf("\n\n");
         }
       }
 
