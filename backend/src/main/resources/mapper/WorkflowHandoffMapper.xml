@@ -16,7 +16,8 @@
           AND s.user_id = #{userId}
     </select>
 
-    <!-- Only a running task may be handed off; terminal tasks cannot be reopened. -->
+    <!-- Only failed or clarification-waiting tasks may be handed off. This avoids marking
+    an in-flight graph as paused when its worker cannot be cancelled safely. -->
     <update id="moveTaskToWaitingHuman">
         UPDATE workflow.task
         SET status = 'WAITING_HUMAN',
@@ -25,7 +26,7 @@
             lease_until = NULL
         WHERE id = #{taskId}
           AND tenant_id = #{tenantId}
-          AND status = 'RUNNING'
+          AND status IN ('FAILED', 'WAITING_USER_INPUT')
     </update>
 
     <insert id="insertHandoff">
