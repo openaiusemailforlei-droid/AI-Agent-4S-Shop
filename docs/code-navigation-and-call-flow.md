@@ -102,7 +102,19 @@ as an explicit SQL parameter. Role checks are performed in the application servi
 6. Revoked, expired and DRAFT documents are excluded even if their vectors remain
    physically stored in Milvus.
 
-## 6. Persistence and runtime boundaries
+## 6. Knowledge catalogue UI call chain
+
+1. React switches to the Knowledge view and sends `GET /api/v1/knowledge`.
+2. `KnowledgeController.list` delegates to `KnowledgeLifecycleService.list`.
+3. The service checks the authenticated staff role and reads tenant ID from JWT.
+4. `KnowledgeMapper.findDocumentsForTenant` executes the tenant-filtered query in
+   `KnowledgeMapper.xml`, joining the owning knowledge base for its domain.
+5. React displays document version, lifecycle state and vector-index state.
+6. Upload sends multipart `POST /api/v1/knowledge/ingest`; publication and
+   revocation call the matching lifecycle endpoints. Only DRAFT + INDEXED
+   documents expose a Publish action; only PUBLISHED documents expose Revoke.
+
+## 7. Persistence and runtime boundaries
 
 - PostgreSQL: IAM, dealership business truth, durable conversations, tasks/steps,
   Skill catalogue, document/chunk metadata, publication lifecycle and audit schema.
@@ -113,7 +125,7 @@ as an explicit SQL parameter. Role checks are performed in the application servi
 - LangGraph4j: in-process graph orchestration. Durable checkpoint/replay and
   human-assisted resume remain future work.
 
-## 7. Current safety boundary
+## 8. Current safety boundary
 
 - Only read-only business tools are registered.
 - No booking, order update, inventory adjustment or customer mutation tool exists.
