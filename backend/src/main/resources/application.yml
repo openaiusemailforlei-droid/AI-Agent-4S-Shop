@@ -1,6 +1,10 @@
 server:
   port: 8080
 spring:
+  servlet:
+    multipart:
+      max-file-size: ${MAX_UPLOAD_FILE_SIZE:50MB}
+      max-request-size: ${MAX_UPLOAD_REQUEST_SIZE:55MB}
   application:
     name: ai-agent-4s-shop
   datasource:
