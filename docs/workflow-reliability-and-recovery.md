@@ -71,3 +71,31 @@ policy, availability/precondition query, idempotency behavior and audit trail ex
 Write the business row and its outbox event in the same PostgreSQL transaction.
 A dispatcher publishes pending events and marks them published only after broker
 acknowledgement. Consumers must be idempotent because delivery is at-least-once.
+
+## Implemented human handoff API
+
+The current application exposes two tenant-scoped endpoints:
+
+- `POST /api/v1/tasks/{taskId}/handoff`: the authenticated task owner may request
+  assistance with one allow-listed reason code: `USER_REQUEST`, `LOW_CONFIDENCE`,
+  `POLICY_RESTRICTION`, `TOOL_FAILURE` or `BUSINESS_EXCEPTION`.
+- `GET /api/v1/tasks/handoffs`: dealership staff roles can view the current
+  tenant's open handoff inbox. Customer roles are denied.
+
+Example request body:
+
+```json
+{
+  "reason": "USER_REQUEST"
+}
+```
+
+The service checks task ownership through the task's conversation session, changes
+only `FAILED` or `WAITING_USER_INPUT` tasks to `WAITING_HUMAN`, and inserts the
+handoff row in the same transaction. This intentionally excludes `RUNNING` tasks:
+the current graph worker has no cancellation protocol, so changing its database
+status would create a false impression that execution had stopped.
+
+The inbox returns minimal metadata only; it does not expose original conversation
+content or arbitrary model-generated context. Staff assignment, resolution,
+authorization to resume, and graph replay remain future work.
