@@ -164,6 +164,7 @@ public class AgentOrchestrator {
             String recentHistory,
             AgentProgressListener progressListener
     ) {
+        KnowledgeCitationContext.clear();
         String listenerId = UUID.randomUUID().toString();
         AgentProgressListenerRegistry.register(
                 listenerId,
@@ -184,9 +185,10 @@ public class AgentOrchestrator {
                     state.text(AgentState.TASK_STATUS),
                     state.text(AgentState.ANSWER),
                     state.text(AgentState.INTENT),
-                    List.of()
+                    KnowledgeCitationContext.consume()
             );
         } catch (Exception exception) {
+            KnowledgeCitationContext.clear();
             throw new IllegalStateException("Agent workflow execution failed", exception);
         } finally {
             AgentProgressListenerRegistry.remove(listenerId);

@@ -134,7 +134,11 @@ public class KnowledgeRetrievalService {
                     candidate.getScore()
             ));
         }
-        return List.copyOf(hits);
+        List<KnowledgeHit> immutableHits = List.copyOf(hits);
+        immutableHits.forEach(hit -> KnowledgeCitationContext.record(
+                hit.title() + "（版本 " + hit.version() + "，文档ID " + hit.documentId() + "）"
+        ));
+        return immutableHits;
     }
 
     /**
