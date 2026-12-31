@@ -134,6 +134,17 @@ public interface KnowledgeMapper {
     );
 
     /**
+     * Lists knowledge documents visible to the authenticated tenant.
+     *
+     * @param tenantId authenticated tenant UUID
+     * @return document summaries ordered newest first
+     * @implNote Called by KnowledgeLifecycleService.list before returning the
+     *           knowledge catalogue to an authenticated dealership user.
+     */
+    List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary>
+    findDocumentsForTenant(@Param("tenantId") UUID tenantId);
+
+    /**
      * Resolves which vector-search document IDs are currently published and effective.
      *
      * @param documentIds candidate document UUIDs returned by Milvus

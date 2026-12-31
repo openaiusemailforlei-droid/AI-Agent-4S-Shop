@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +40,18 @@ public class KnowledgeController {
     ) {
         this.ingestionService = ingestionService;
         this.lifecycleService = lifecycleService;
+    }
+
+    /**
+     * Lists knowledge documents visible to the authenticated dealership user.
+     *
+     * @return tenant-scoped document summaries
+     * @implNote Called by Spring MVC for GET /api/v1/knowledge.
+     *           Delegates to KnowledgeLifecycleService.list.
+     */
+    @GetMapping
+    public java.util.List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary> list() {
+        return lifecycleService.list();
     }
 
     /**

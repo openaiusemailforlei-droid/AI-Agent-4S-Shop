@@ -94,6 +94,24 @@
           AND status IN ('DRAFT', 'PUBLISHED')
     </update>
 
+    <select id="findDocumentsForTenant"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary">
+        SELECT
+            id,
+            title,
+            source_name AS "sourceName",
+            version,
+            status,
+            index_status AS "indexStatus",
+            created_at AS "createdAt",
+            (SELECT domain FROM knowledge.knowledge_base kb
+             WHERE kb.id = knowledge.document.knowledge_base_id) AS domain
+        FROM knowledge.document
+        WHERE tenant_id = #{tenantId}
+        ORDER BY created_at DESC
+        LIMIT 200
+    </select>
+
     <!--
       PostgreSQL is the final authorization boundary for vector candidates.
       Tenant and knowledge-base predicates are repeated here intentionally:

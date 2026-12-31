@@ -38,6 +38,21 @@ public class KnowledgeLifecycleService {
     }
 
     /**
+     * Lists the latest knowledge documents belonging to the current tenant.
+     *
+     * @return up to 200 document summaries ordered by creation time descending
+     * @implNote Called by KnowledgeController.list. The tenant is resolved from
+     *           the verified JWT principal and is never accepted from query parameters.
+     */
+    public java.util.List<com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary> list() {
+        UUID tenantId = userContext.requireAnyRole(
+                "SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN",
+                "PARTS_SPECIALIST", "STORE_MANAGER", "GROUP_ADMIN"
+        ).tenantId();
+        return knowledgeMapper.findDocumentsForTenant(tenantId);
+    }
+
+    /**
      * Publishes a successfully indexed DRAFT document.
      *
      * @param documentId document UUID from the ingestion response
