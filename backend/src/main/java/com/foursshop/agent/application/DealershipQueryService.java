@@ -16,8 +16,8 @@ import java.util.UUID;
 /**
  * Application service exposing tenant-scoped, read-only dealership queries.
  *
- * <p>The current demo resolves a fixed synthetic tenant. Before production use,
- * this resolver must be replaced by the authenticated principal's tenant claim.</p>
+ * <p>Tenant identity and role grants are taken from the verified JWT principal.
+ * The model and browser cannot supply or override these security attributes.</p>
  */
 @Service
 @Transactional(readOnly = true)

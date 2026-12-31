@@ -117,14 +117,6 @@ public class KnowledgeLifecycleService {
     }
 
     /**
-     * Resolves the synthetic demo tenant.
-     *
-     * @return tenant UUID
-     * @throws IllegalStateException when the demo tenant is missing
-     * @implNote Called by publish and revoke. Replace with authenticated tenant context
-     *           before enabling production administration.
-     */
-    /**
      * API response for a publication state transition.
      *
      * @param documentId affected document UUID

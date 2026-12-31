@@ -23,8 +23,8 @@ import java.util.UUID;
 /**
  * Coordinates document parsing, PostgreSQL chunk persistence and Milvus indexing.
  *
- * <p>New documents are always created in DRAFT state. Indexing does not imply
- * publication; retrieval is expected to use only explicitly published documents.</p>
+ * <p>New documents are always created in DRAFT state. Only store managers and
+ * group administrators may ingest knowledge; tenant identity comes from JWT claims.</p>
  */
 @Service
 public class DocumentIngestionService {
