@@ -35,6 +35,16 @@ type IngestionResult = {
   status: string;
   indexStatus: string;
 };
+type WorkflowTask = {
+  taskId: string;
+  taskType: string;
+  status: string;
+  message: string;
+  answer: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 
 const quickPrompts = [
   "帮我推荐一款适合家庭使用的 SUV",
@@ -60,7 +70,10 @@ export default function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
-  const [activeView, setActiveView] = useState<"chat" | "knowledge">("chat");
+  const [activeView, setActiveView] = useState<"chat" | "knowledge" | "tasks">("chat");
+  const [tasks, setTasks] = useState<WorkflowTask[]>([]);
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [taskError, setTaskError] = useState("");
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocument[]>([]);
   const [knowledgeError, setKnowledgeError] = useState("");
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
@@ -106,6 +119,22 @@ export default function App() {
   function createNewChat() {
     setSessionId(crypto.randomUUID());
     setMessages([{ role: "assistant", content: "新会话已创建，请描述您的需求。" }]);
+  }
+
+  async function loadTasks() {
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const response = await fetch("/api/v1/tasks?limit=50", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) throw new Error("无法读取任务历史。");
+      setTasks(await response.json() as WorkflowTask[]);
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : "任务历史读取失败。");
+    } finally {
+      setTaskBusy(false);
+    }
   }
 
   async function loadKnowledgeDocs() {
@@ -298,7 +327,7 @@ export default function App() {
         <button className={`nav-item ${activeView === "chat" ? "active" : ""}`} onClick={() => setActiveView("chat")}><Bot size={18} />AI 智能助手</button>
         <div className="nav-item"><CarFront size={18} />售前销售</div>
         <div className="nav-item"><Wrench size={18} />售后服务</div>
-        <div className="nav-item"><ClipboardList size={18} />任务中心</div>
+        <button className={`nav-item ${activeView === "tasks" ? "active" : ""}`} onClick={() => { setActiveView("tasks"); void loadTasks(); }}><ClipboardList size={18} />任务中心</button>
         <button className={`nav-item ${activeView === "knowledge" ? "active" : ""}`} onClick={() => { setActiveView("knowledge"); void loadKnowledgeDocs(); }}><Search size={18} />知识库</button>
         <div className="nav-item"><Settings2 size={18} />系统管理</div>
         <div className="sidebar-bottom">
@@ -308,7 +337,7 @@ export default function App() {
       </aside>
       <main className="main">
         <header>
-          <div><strong>{activeView === "chat" ? "AI 智能服务助手" : "企业知识库管理"}</strong><small>售前 · 售后 · 客户 · 车辆 · 配件</small></div>
+          <div><strong>{activeView === "chat" ? "AI 智能服务助手" : activeView === "knowledge" ? "企业知识库管理" : "任务中心"}</strong><small>售前 · 售后 · 客户 · 车辆 · 配件</small></div>
           <div className="header-actions">
             <span className="status">● 已安全登录</span>
             <button className="logout-button" onClick={logout}><LogOut size={15} />退出</button>
@@ -353,7 +382,7 @@ export default function App() {
           <button disabled={busy || !input.trim()}><Send size={18} /></button>
           <small>AI 生成内容仅供参考；预约、报价及业务变更须经确认。</small>
         </form>
-        </> : <section className="knowledge-page">
+        </> : activeView === "knowledge" ? <section className="knowledge-page">
           <div className="knowledge-heading">
             <div><h2>知识文档</h2><p>上传文档后先进入草稿状态，完成向量索引并经管理员发布后才参与 Agent 检索。</p></div>
             <span>{knowledgeDocs.length} 份文档</span>
@@ -393,6 +422,28 @@ export default function App() {
               </article>
             ))}
             {!knowledgeBusy && knowledgeDocs.length === 0 && <p className="empty-knowledge">暂无知识文档，上传第一份企业资料开始构建知识库。</p>}
+          </div>
+        </section> : <section className="task-page">
+          <div className="knowledge-heading">
+            <div><h2>任务执行记录</h2><p>仅显示当前登录用户发起的任务，包含执行状态、原始请求和已持久化结果。</p></div>
+            <button className="refresh-button" onClick={() => void loadTasks()} disabled={taskBusy}>刷新</button>
+          </div>
+          {taskError && <div className="knowledge-message">{taskError}</div>}
+          {taskBusy && <div className="progress-label">正在读取任务记录...</div>}
+          <div className="task-list">
+            {tasks.map((task) => (
+              <article className="task-card" key={task.taskId}>
+                <div className="task-card-header">
+                  <strong>{task.taskType} · {task.status}</strong>
+                  <small>{new Date(task.createdAt).toLocaleString()}</small>
+                </div>
+                <p className="task-request">{task.message}</p>
+                {task.answer && <p className="task-answer">{task.answer}</p>}
+                {task.errorMessage && <small className="task-error">错误代码：{task.errorMessage}</small>}
+                <small className="task-id">Task ID: {task.taskId}</small>
+              </article>
+            ))}
+            {!taskBusy && tasks.length === 0 && <p className="empty-knowledge">暂无任务记录。开始一次 AI 对话后，任务会自动出现在这里。</p>}
           </div>
         </section>}
       </main>
