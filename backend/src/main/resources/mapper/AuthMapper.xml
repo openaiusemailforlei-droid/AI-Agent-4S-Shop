@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.foursshop.agent.infrastructure.persistence.mapper.AuthMapper">
+
+    <select id="findByUsername"
+            resultType="com.foursshop.agent.infrastructure.persistence.record.UserAccountRow">
+        SELECT
+            u.id AS "userId",
+            u.tenant_id AS "tenantId",
+            u.username,
+            u.display_name AS "displayName",
+            u.password_hash AS "passwordHash",
+            u.status,
+            COALESCE(string_agg(r.role_code, ',' ORDER BY r.role_code), '') AS "roleCodes"
+        FROM iam.app_user u
+        LEFT JOIN iam.user_role ur ON ur.user_id = u.id
+        LEFT JOIN iam.role r ON r.id = ur.role_id
+        WHERE u.username = #{username}
+          AND u.status = 'ACTIVE'
+        GROUP BY u.id, u.tenant_id, u.username, u.display_name, u.password_hash, u.status
+        LIMIT 1
+    </select>
+</mapper>
