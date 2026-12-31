@@ -29,13 +29,15 @@ public interface ConversationMapper {
      *
      * @param sessionId deterministic UUID assigned to the external session key
      * @param tenantId tenant UUID that owns the session
+     * @param userId authenticated user UUID that owns the session
      * @return number of affected rows; normally {@code 1}
      * @implNote Called by {@code ChatApplicationService.persistMessage}
      *           before inserting each message.
      */
     int upsertSession(
             @Param("sessionId") UUID sessionId,
-            @Param("tenantId") UUID tenantId
+            @Param("tenantId") UUID tenantId,
+            @Param("userId") UUID userId
     );
 
     /**

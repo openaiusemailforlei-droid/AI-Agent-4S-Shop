@@ -84,7 +84,7 @@ public class KnowledgeLifecycleService {
             throw new IllegalArgumentException("A revocation reason is required.");
         }
 
-        UUID tenantId = resolveTenantId();
+        UUID tenantId = userContext.requireAnyRole("STORE_MANAGER", "GROUP_ADMIN").tenantId();
         KnowledgeDocumentRow document = requireDocument(documentId, tenantId);
         if (!"PUBLISHED".equals(document.status())) {
             throw new IllegalStateException("Only PUBLISHED documents can be revoked.");
@@ -124,14 +124,6 @@ public class KnowledgeLifecycleService {
      * @implNote Called by publish and revoke. Replace with authenticated tenant context
      *           before enabling production administration.
      */
-    private UUID resolveTenantId() {
-        UUID tenantId = conversationMapper.findTenantIdByCode(DEMO_TENANT_CODE);
-        if (tenantId == null) {
-            throw new IllegalStateException("Demo tenant is not initialized.");
-        }
-        return tenantId;
-    }
-
     /**
      * API response for a publication state transition.
      *

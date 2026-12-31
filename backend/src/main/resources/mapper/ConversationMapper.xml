@@ -17,6 +17,7 @@
         INSERT INTO agent.conversation_session (
             id,
             tenant_id,
+            user_id,
             channel,
             created_at,
             updated_at
@@ -24,6 +25,7 @@
         VALUES (
             #{sessionId},
             #{tenantId},
+            #{userId},
             'WEB',
             now(),
             now()
@@ -31,6 +33,7 @@
         ON CONFLICT (id)
         DO UPDATE SET updated_at = now()
         WHERE agent.conversation_session.tenant_id = EXCLUDED.tenant_id
+          AND agent.conversation_session.user_id = EXCLUDED.user_id
     </insert>
 
     <!-- Message content is persisted independently from the Redis short-term cache. -->

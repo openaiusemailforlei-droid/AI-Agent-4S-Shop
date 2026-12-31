@@ -6,13 +6,15 @@ import com.foursshop.agent.domain.agent.AgentOrchestrator;
 import com.foursshop.agent.infrastructure.memory.ConversationMemoryService;
 import com.foursshop.agent.infrastructure.persistence.mapper.ConversationMapper;
 import com.foursshop.agent.infrastructure.persistence.mapper.WorkflowTaskMapper;
+import com.foursshop.agent.security.AuthenticatedUser;
+import com.foursshop.agent.security.AuthenticatedUserContext;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.Executor;
 
 /**
  * Application service coordinating chat execution, task lifecycle and persistence.
@@ -23,14 +25,14 @@ import java.util.concurrent.Executor;
 @Service
 public class ChatApplicationService {
 
-    private static final String DEMO_TENANT_CODE = "DEMO-4S";
     private static final String CHAT_TASK_TYPE = "CHAT";
 
     private final AgentOrchestrator orchestrator;
-    private final Executor agentExecutor;
+    private final AsyncTaskExecutor agentExecutor;
     private final ConversationMemoryService memory;
     private final ConversationMapper conversationMapper;
     private final WorkflowTaskMapper workflowTaskMapper;
+    private final AuthenticatedUserContext userContext;
 
     /**
      * Creates the chat application service and injects its collaborators.
@@ -40,20 +42,23 @@ public class ChatApplicationService {
      * @param memory Redis-backed recent conversation cache
      * @param conversationMapper MyBatis mapper for durable conversation records
      * @param workflowTaskMapper MyBatis mapper for workflow task lifecycle records
+     * @param userContext verified tenant and user identity
      * @implNote Called by Spring dependency injection when the application starts.
      */
     public ChatApplicationService(
             AgentOrchestrator orchestrator,
-            Executor agentExecutor,
+            AsyncTaskExecutor agentExecutor,
             ConversationMemoryService memory,
             ConversationMapper conversationMapper,
-            WorkflowTaskMapper workflowTaskMapper
+            WorkflowTaskMapper workflowTaskMapper,
+            AuthenticatedUserContext userContext
     ) {
         this.orchestrator = orchestrator;
         this.agentExecutor = agentExecutor;
         this.memory = memory;
         this.conversationMapper = conversationMapper;
         this.workflowTaskMapper = workflowTaskMapper;
+        this.userContext = userContext;
     }
 
     /**
@@ -62,29 +67,26 @@ public class ChatApplicationService {
      * @param request validated chat input from ChatController
      * @return response containing the persisted task UUID and generated answer
      * @throws IllegalStateException when durable persistence or workflow execution fails
-     * @implNote Called by {@code ChatController.chat}. The method persists the user
-     *           message, creates a RUNNING task, invokes the Agent graph, marks the
-     *           task COMPLETED/FAILED, then persists the assistant response.
+     * @implNote Called by ChatController.chat. Tenant and user IDs are obtained from
+     *           the verified JWT principal, never from request JSON or LLM output.
      */
     public ChatResponse chat(ChatRequest request) {
-        persistMessage(request.sessionId(), "USER", request.message());
-        appendCacheSafely(request.sessionId(), "USER", request.message());
+        AuthenticatedUser user = userContext.requireUser();
+        UUID sessionId = toInternalSessionId(user, request.sessionId());
 
-        UUID tenantId = findDemoTenantId();
-        UUID sessionId = toInternalSessionId(tenantId, request.sessionId());
-        UUID taskId = createTask(tenantId, sessionId, request.message());
+        persistMessage(sessionId, user, "USER", request.message());
+        appendCacheSafely(sessionId.toString(), "USER", request.message());
 
+        UUID taskId = createTask(user.tenantId(), sessionId, request.message());
         try {
             // Invoke the LangGraph4j graph only after the incoming turn and task are durable.
             ChatResponse graphResponse = orchestrator.run(request);
-            // Persist the assistant message before closing the task lifecycle.
-            // If message persistence fails, the task remains RUNNING and can be marked FAILED.
-            persistMessage(request.sessionId(), "ASSISTANT", graphResponse.answer());
-            appendCacheSafely(request.sessionId(), "ASSISTANT", graphResponse.answer());
 
+            // Persist the assistant message before closing the task lifecycle.
+            persistMessage(sessionId, user, "ASSISTANT", graphResponse.answer());
+            appendCacheSafely(sessionId.toString(), "ASSISTANT", graphResponse.answer());
             completeTask(taskId, graphResponse.answer(), graphResponse.intent());
 
-            // The persisted task UUID is the canonical task identifier returned to the UI.
             return new ChatResponse(
                     request.sessionId(),
                     taskId.toString(),
@@ -104,13 +106,11 @@ public class ChatApplicationService {
      *
      * @param request validated chat input from ChatController
      * @return SSE emitter that sends task, done or error events to the browser
-     * @implNote Called by {@code ChatController.stream}. The current implementation
-     *           streams task completion events; graph-node and token-level streaming
-     *           will be connected in the workflow streaming stage.
+     * @implNote Called by ChatController.stream. AsyncConfig propagates the caller's
+     *           authenticated SecurityContext to the worker thread.
      */
     public SseEmitter stream(ChatRequest request) {
         SseEmitter emitter = new SseEmitter(120_000L);
-
         agentExecutor.execute(() -> {
             try {
                 ChatResponse result = chat(request);
@@ -118,7 +118,6 @@ public class ChatApplicationService {
                 emitter.send(SseEmitter.event().name("done").data("[DONE]"));
                 emitter.complete();
             } catch (Exception exception) {
-                // Do not expose SQL, model-provider or infrastructure details to the browser.
                 try {
                     emitter.send(SseEmitter.event()
                             .name("error")
@@ -129,7 +128,6 @@ public class ChatApplicationService {
                 emitter.completeWithError(exception);
             }
         });
-
         return emitter;
     }
 
@@ -141,7 +139,7 @@ public class ChatApplicationService {
      * @param message original user message
      * @return newly generated task UUID
      * @throws IllegalStateException when the task row cannot be inserted
-     * @implNote Called by {@code chat} immediately before invoking the Agent graph.
+     * @implNote Called by chat immediately before invoking the Agent graph.
      */
     private UUID createTask(UUID tenantId, UUID sessionId, String message) {
         UUID taskId = UUID.randomUUID();
@@ -161,7 +159,7 @@ public class ChatApplicationService {
      * @param intent recognized business intent
      * @return no return value
      * @throws IllegalStateException when the task is not in RUNNING state
-     * @implNote Called by {@code chat} after a successful Agent graph invocation.
+     * @implNote Called by chat after the answer message is durable.
      */
     private void completeTask(UUID taskId, String answer, String intent) {
         int rows = workflowTaskMapper.completeTask(taskId, answer, intent);
@@ -176,83 +174,63 @@ public class ChatApplicationService {
      * @param taskId workflow task UUID
      * @param errorCode stable internal error code
      * @return no return value
-     * @implNote Called by {@code chat} when graph execution or result persistence fails.
+     * @implNote Called by chat when graph execution or response persistence fails.
      */
     private void failTask(UUID taskId, String errorCode) {
         workflowTaskMapper.failTask(taskId, errorCode);
     }
 
     /**
-     * Resolves the demo tenant identifier used by the current unauthenticated prototype.
+     * Creates a stable session UUID scoped to the authenticated tenant and user.
      *
-     * @return active demo tenant UUID
-     * @throws IllegalStateException when the demo tenant has not been initialized
-     * @implNote Called by {@code chat} and {@code persistMessage}. In production this
-     *           must be replaced with the tenant ID from the authenticated principal.
-     */
-    private UUID findDemoTenantId() {
-        UUID tenantId = conversationMapper.findTenantIdByCode(DEMO_TENANT_CODE);
-        if (tenantId == null) {
-            throw new IllegalStateException(
-                    "Required demo tenant is missing. Run database/init/001_schema.sql first.");
-        }
-        return tenantId;
-    }
-
-    /**
-     * Converts an external session key to a stable UUID scoped to one tenant.
-     *
-     * @param tenantId tenant UUID
+     * @param user verified authenticated principal
      * @param externalSessionId session key supplied by the React client
      * @return deterministic UUID suitable for PostgreSQL UUID columns
-     * @implNote Called by {@code chat} and {@code persistMessage}; tenant scoping
-     *           prevents the same external key from mapping to another tenant's session.
+     * @implNote Called by chat before persisting the user message.
      */
-    private UUID toInternalSessionId(UUID tenantId, String externalSessionId) {
-        return UUID.nameUUIDFromBytes(
-                (tenantId + ":" + externalSessionId).getBytes(StandardCharsets.UTF_8));
+    private UUID toInternalSessionId(AuthenticatedUser user, String externalSessionId) {
+        String scope = user.tenantId() + ":" + user.userId() + ":" + externalSessionId;
+        return UUID.nameUUIDFromBytes(scope.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
-     * Stores a conversation message in PostgreSQL under the demo tenant.
+     * Persists a message under the authenticated user and tenant.
      *
-     * @param externalSessionId client-provided session key, up to 100 characters
+     * @param sessionId internal PostgreSQL session UUID
+     * @param user verified authenticated principal
      * @param role USER or ASSISTANT
-     * @param content message text to persist
-     * @return no return value; successful completion means the row was inserted
+     * @param content message text
+     * @return no return value
      * @throws IllegalStateException when durable persistence fails
-     * @implNote Called by {@code chat} for both the incoming user message and
-     *           generated assistant response.
+     * @implNote Called by chat for both the incoming user message and final answer.
      */
-    private void persistMessage(String externalSessionId, String role, String content) {
-        try {
-            UUID tenantId = findDemoTenantId();
-            UUID sessionId = toInternalSessionId(tenantId, externalSessionId);
+    private void persistMessage(
+            UUID sessionId,
+            AuthenticatedUser user,
+            String role,
+            String content
+    ) {
+        int sessionRows = conversationMapper.upsertSession(
+                sessionId, user.tenantId(), user.userId());
+        if (sessionRows != 1) {
+            throw new IllegalStateException("Conversation session could not be created.");
+        }
 
-            // Ensure the parent session exists before inserting the message row.
-            int sessionRows = conversationMapper.upsertSession(sessionId, tenantId);
-            if (sessionRows != 1) {
-                throw new IllegalStateException("Conversation session could not be created.");
-            }
-
-            int messageRows = conversationMapper.insertMessage(sessionId, role, content);
-            if (messageRows != 1) {
-                throw new IllegalStateException("Conversation message could not be persisted.");
-            }
-        } catch (RuntimeException exception) {
-            throw new IllegalStateException("Failed to persist conversation message.", exception);
+        int messageRows = conversationMapper.insertMessage(sessionId, role, content);
+        if (messageRows != 1) {
+            throw new IllegalStateException("Conversation message could not be persisted.");
         }
     }
 
     /**
      * Updates the Redis recent-message cache without making the cache mandatory.
      *
-     * @param sessionId external client session key
+     * @param sessionId tenant/user-scoped internal session key
      * @param role USER or ASSISTANT
      * @param content message text
      * @return no return value
-     * @implNote Called by {@code chat} after PostgreSQL persistence. Redis failures
-     *           are intentionally ignored because PostgreSQL already owns the durable copy.
+     * @implNote Called by chat after PostgreSQL persistence. Redis failures are
+     *           intentionally ignored because PostgreSQL owns the durable copy.
      */
     private void appendCacheSafely(String sessionId, String role, String content) {
         try {
