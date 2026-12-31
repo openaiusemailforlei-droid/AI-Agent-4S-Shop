@@ -133,10 +133,12 @@ public class AgentOrchestrator {
                             如缺少 VIN、车牌、车型代码或里程，应先询问用户补充。
                             用中文回答，并区分数据库事实与一般性建议。
                             """)
-                    .user("匹配技能：" + state.text("skillId")
+                    .user("长期会话摘要：\\n" + state.text(AgentState.SUMMARY)
+                            + "\\n近期对话：\\n" + state.text(AgentState.HISTORY)
+                            + "\\n匹配技能：" + state.text("skillId")
                             + "；技能说明：" + state.text("skillDescription")
                             + "；业务分类：" + state.text(AgentState.INTENT)
-                            + "\n客户问题：" + state.text(AgentState.USER_MESSAGE))
+                            + "\\n客户当前问题：" + state.text(AgentState.USER_MESSAGE))
                     .tools(dealershipReadTools)
                     .call()
                     .content();
