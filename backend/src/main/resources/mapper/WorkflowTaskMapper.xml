@@ -64,4 +64,38 @@
         WHERE id = #{taskId}
           AND status = 'RUNNING'
     </update>
+    <!-- Persist each graph stage before the next node executes. -->
+    <insert id="startTaskStep">
+        INSERT INTO workflow.task_step (
+            task_id, step_no, step_code, status, input_json, output_json,
+            retry_count, started_at
+        )
+        VALUES (
+            #{taskId}, #{stepNo}, #{stepCode}, 'RUNNING',
+            '{}'::jsonb, '{}'::jsonb, 0, now()
+        )
+        ON CONFLICT (task_id, step_no)
+        DO UPDATE SET
+            step_code = EXCLUDED.step_code,
+            status = 'RUNNING',
+            retry_count = workflow.task_step.retry_count + 1,
+            started_at = now(),
+            finished_at = NULL
+    </insert>
+
+    <update id="completeRunningTaskSteps">
+        UPDATE workflow.task_step
+        SET status = 'COMPLETED',
+            finished_at = now()
+        WHERE task_id = #{taskId}
+          AND status = 'RUNNING'
+    </update>
+
+    <update id="failRunningTaskSteps">
+        UPDATE workflow.task_step
+        SET status = 'FAILED',
+            finished_at = now()
+        WHERE task_id = #{taskId}
+          AND status = 'RUNNING'
+    </update>
 </mapper>

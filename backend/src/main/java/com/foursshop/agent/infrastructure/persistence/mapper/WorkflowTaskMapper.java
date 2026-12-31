@@ -77,4 +77,39 @@ public interface WorkflowTaskMapper {
             @Param("taskId") UUID taskId,
             @Param("question") String question
     );
+
+    /**
+     * Inserts or restarts the durable record for one graph stage.
+     *
+     * @param taskId owning workflow task UUID
+     * @param stepNo stable sequence number of the graph stage
+     * @param stepCode stable stage identifier such as INTENT_RECOGNITION
+     * @return affected row count
+     * @implNote Called by ChatApplicationService when AgentProgressListener reports
+     *           that a LangGraph4j node has started.
+     */
+    int startTaskStep(
+            @Param("taskId") UUID taskId,
+            @Param("stepNo") int stepNo,
+            @Param("stepCode") String stepCode
+    );
+
+    /**
+     * Marks every currently running step as completed.
+     *
+     * @param taskId owning workflow task UUID
+     * @return affected row count
+     * @implNote Called by ChatApplicationService after the graph returns a validated
+     *           result, including WAITING_USER_INPUT results.
+     */
+    int completeRunningTaskSteps(@Param("taskId") UUID taskId);
+
+    /**
+     * Marks the currently running graph step as failed.
+     *
+     * @param taskId owning workflow task UUID
+     * @return affected row count
+     * @implNote Called by ChatApplicationService when graph execution fails.
+     */
+    int failRunningTaskSteps(@Param("taskId") UUID taskId);
 }
