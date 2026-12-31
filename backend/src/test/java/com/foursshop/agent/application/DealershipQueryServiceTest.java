@@ -2,6 +2,7 @@ package com.foursshop.agent.application;
 
 import com.foursshop.agent.infrastructure.persistence.mapper.DealershipQueryMapper;
 import com.foursshop.agent.infrastructure.persistence.record.VehicleSummary;
+import com.foursshop.agent.infrastructure.persistence.record.VehicleModelSummary;
 import com.foursshop.agent.security.AuthenticatedUser;
 import com.foursshop.agent.security.AuthenticatedUserContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,28 @@ class DealershipQueryServiceTest {
         List<VehicleSummary> result = service.searchVehicles(" Camry ", 500);
         assertEquals(1, result.size());
         verify(queryMapper).searchVehicles(user.tenantId(), "Camry", 50);
+    }
+
+    /**
+     * Verifies the pre-sales model catalogue query uses the authenticated tenant.
+     *
+     * @return no return value
+     * @implNote Invoked by JUnit to validate the pre-sales query boundary.
+     */
+    @Test
+    void searchVehicleModelsShouldUseAuthenticatedTenant() {
+        when(queryMapper.searchVehicleModels(user.tenantId(), "RAV4", 5))
+                .thenReturn(List.of(new VehicleModelSummary(
+                        "RAV4-2024", "Toyota", "RAV4", 2024,
+                        "Premium Demo", "SUV", "Gasoline", 5,
+                        "Synthetic demonstration configuration."
+                )));
+
+        List<VehicleModelSummary> result = service.searchVehicleModels(" RAV4 ", 5);
+
+        assertEquals(1, result.size());
+        assertEquals("RAV4-2024", result.getFirst().modelCode());
+        verify(queryMapper).searchVehicleModels(user.tenantId(), "RAV4", 5);
     }
 
     /** Verifies invalid mileage is rejected before database access; called by JUnit. */
