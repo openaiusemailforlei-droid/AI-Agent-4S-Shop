@@ -90,6 +90,8 @@ as an explicit SQL parameter. Role checks are performed in the application servi
 7. `KnowledgeMapper.updateIndexStatus` records INDEXED/PENDING/FAILED.
 8. An operator calls `POST /api/v1/knowledge/{id}/publish`; only indexed DRAFT
    documents can be published.
+9. `AuditService.record` writes the ingest/publication/revocation action to
+   `audit.event` through `AuditMapper.xml` in the same PostgreSQL transaction.
 
 ### Retrieval
 1. The LLM selects `knowledge_search`.

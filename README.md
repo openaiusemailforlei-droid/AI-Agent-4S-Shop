@@ -94,6 +94,7 @@ is not enabled yet.
   repair order lookup, parts search, maintenance-plan lookup and knowledge search.
 - Tenant-scoped MyBatis XML queries.
 - LlamaParse ingestion into PostgreSQL document/chunk metadata and Milvus vectors.
+- Audit events for knowledge ingestion, publication and revocation.
 - DRAFT -> PUBLISHED -> REVOKED knowledge lifecycle with PostgreSQL tenant,
   publication and effective-date checks after Milvus similarity search.
 - Bounded recent conversation history, durable PostgreSQL fallback and periodic
