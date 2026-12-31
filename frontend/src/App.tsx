@@ -18,6 +18,23 @@ type LoginResponse = {
   expiresIn: number;
   user: { userId: string; username: string; displayName: string; roles: string[] };
 };
+type KnowledgeDocument = {
+  id: string;
+  title: string;
+  sourceName: string;
+  version: string;
+  status: "DRAFT" | "PUBLISHED" | "REVOKED";
+  indexStatus: "PENDING" | "INDEXED" | "FAILED";
+  createdAt: string;
+  domain: string;
+};
+type IngestionResult = {
+  documentId: string;
+  fileName: string;
+  chunkCount: number;
+  status: string;
+  indexStatus: string;
+};
 
 const quickPrompts = [
   "帮我推荐一款适合家庭使用的 SUV",
@@ -43,6 +60,14 @@ export default function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const [activeView, setActiveView] = useState<"chat" | "knowledge">("chat");
+  const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocument[]>([]);
+  const [knowledgeError, setKnowledgeError] = useState("");
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false);
+  const [knowledgeFile, setKnowledgeFile] = useState<File | null>(null);
+  const [knowledgeDomain, setKnowledgeDomain] = useState("AFTER_SALES");
+  const [knowledgeVersion, setKnowledgeVersion] = useState("2026.1");
+  const [revokeReason, setRevokeReason] = useState("知识内容已过期或被新版本替代");
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
 
   async function login(event: FormEvent) {
@@ -81,6 +106,85 @@ export default function App() {
   function createNewChat() {
     setSessionId(crypto.randomUUID());
     setMessages([{ role: "assistant", content: "新会话已创建，请描述您的需求。" }]);
+  }
+
+  async function loadKnowledgeDocs() {
+    setKnowledgeBusy(true);
+    setKnowledgeError("");
+    try {
+      const response = await fetch("/api/v1/knowledge", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) throw new Error("无法读取知识库目录，请检查当前账号权限。");
+      setKnowledgeDocs(await response.json() as KnowledgeDocument[]);
+    } catch (error) {
+      setKnowledgeError(error instanceof Error ? error.message : "知识库读取失败。");
+    } finally {
+      setKnowledgeBusy(false);
+    }
+  }
+
+  async function uploadKnowledge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!knowledgeFile || knowledgeBusy) return;
+    setKnowledgeBusy(true);
+    setKnowledgeError("");
+    try {
+      const form = new FormData();
+      form.append("file", knowledgeFile);
+      form.append("domain", knowledgeDomain);
+      form.append("version", knowledgeVersion);
+      const response = await fetch("/api/v1/knowledge/ingest", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+      if (!response.ok) throw new Error("文档解析或入库失败，请检查文件格式及管理员权限。");
+      const result = await response.json() as IngestionResult;
+      setKnowledgeFile(null);
+      setKnowledgeError(`已解析 ${result.fileName}：${result.chunkCount} 个文本片段，索引状态：${result.indexStatus}。文档当前为草稿，发布后才可用于问答。`);
+      await loadKnowledgeDocs();
+    } catch (error) {
+      setKnowledgeError(error instanceof Error ? error.message : "知识文档上传失败。");
+    } finally {
+      setKnowledgeBusy(false);
+    }
+  }
+
+  async function publishKnowledge(documentId: string) {
+    if (knowledgeBusy) return;
+    setKnowledgeBusy(true);
+    setKnowledgeError("");
+    try {
+      const response = await fetch(`/api/v1/knowledge/${documentId}/publish`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) throw new Error("发布失败：仅允许已完成向量索引的草稿文档发布。");
+      await loadKnowledgeDocs();
+    } catch (error) {
+      setKnowledgeError(error instanceof Error ? error.message : "知识文档发布失败。");
+    } finally {
+      setKnowledgeBusy(false);
+    }
+  }
+
+  async function revokeKnowledge(documentId: string) {
+    if (knowledgeBusy || !revokeReason.trim()) return;
+    setKnowledgeBusy(true);
+    setKnowledgeError("");
+    try {
+      const response = await fetch(
+        `/api/v1/knowledge/${documentId}/revoke?reason=${encodeURIComponent(revokeReason)}`,
+        { method: "POST", headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!response.ok) throw new Error("撤销失败：请确认文档状态及管理员权限。");
+      await loadKnowledgeDocs();
+    } catch (error) {
+      setKnowledgeError(error instanceof Error ? error.message : "知识文档撤销失败。");
+    } finally {
+      setKnowledgeBusy(false);
+    }
   }
 
   async function sendMessage(text: string) {
@@ -191,11 +295,11 @@ export default function App() {
         </div>
         <button className="new-chat" onClick={createNewChat}><Plus size={17} />新建对话</button>
         <div className="nav-label">业务工作台</div>
-        <div className="nav-item active"><Bot size={18} />AI 智能助手</div>
+        <button className={`nav-item ${activeView === "chat" ? "active" : ""}`} onClick={() => setActiveView("chat")}><Bot size={18} />AI 智能助手</button>
         <div className="nav-item"><CarFront size={18} />售前销售</div>
         <div className="nav-item"><Wrench size={18} />售后服务</div>
         <div className="nav-item"><ClipboardList size={18} />任务中心</div>
-        <div className="nav-item"><Search size={18} />知识库</div>
+        <button className={`nav-item ${activeView === "knowledge" ? "active" : ""}`} onClick={() => { setActiveView("knowledge"); void loadKnowledgeDocs(); }}><Search size={18} />知识库</button>
         <div className="nav-item"><Settings2 size={18} />系统管理</div>
         <div className="sidebar-bottom">
           <span className="online-dot" />{displayName || username}
@@ -204,12 +308,13 @@ export default function App() {
       </aside>
       <main className="main">
         <header>
-          <div><strong>AI 智能服务助手</strong><small>售前 · 售后 · 客户 · 车辆 · 配件</small></div>
+          <div><strong>{activeView === "chat" ? "AI 智能服务助手" : "企业知识库管理"}</strong><small>售前 · 售后 · 客户 · 车辆 · 配件</small></div>
           <div className="header-actions">
             <span className="status">● 已安全登录</span>
             <button className="logout-button" onClick={logout}><LogOut size={15} />退出</button>
           </div>
         </header>
+        {activeView === "chat" ? <>
         <section className="chat">
           <div className="welcome">
             <div className="welcome-icon"><Bot size={28} /></div>
@@ -248,6 +353,48 @@ export default function App() {
           <button disabled={busy || !input.trim()}><Send size={18} /></button>
           <small>AI 生成内容仅供参考；预约、报价及业务变更须经确认。</small>
         </form>
+        </> : <section className="knowledge-page">
+          <div className="knowledge-heading">
+            <div><h2>知识文档</h2><p>上传文档后先进入草稿状态，完成向量索引并经管理员发布后才参与 Agent 检索。</p></div>
+            <span>{knowledgeDocs.length} 份文档</span>
+          </div>
+          <form className="knowledge-upload" onSubmit={uploadKnowledge}>
+            <h3>上传企业知识</h3>
+            <label>文档文件（PDF / Office 等 LlamaParse 支持格式）</label>
+            <input type="file" onChange={(event) => setKnowledgeFile(event.target.files?.[0] ?? null)} />
+            <div className="knowledge-fields">
+              <label>业务领域<input value={knowledgeDomain} onChange={(event) => setKnowledgeDomain(event.target.value)} required /></label>
+              <label>文档版本<input value={knowledgeVersion} onChange={(event) => setKnowledgeVersion(event.target.value)} required /></label>
+            </div>
+            <button type="submit" disabled={knowledgeBusy || !knowledgeFile}>{knowledgeBusy ? "处理中..." : "解析并入库"}</button>
+          </form>
+          <div className="knowledge-notice">
+            <label>撤销原因（撤销已发布文档时使用）</label>
+            <input value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} maxLength={500} />
+          </div>
+          {knowledgeError && <div className="knowledge-message">{knowledgeError}</div>}
+          {knowledgeBusy && <div className="progress-label">正在处理知识文档...</div>}
+          <div className="knowledge-list">
+            {knowledgeDocs.map((doc) => (
+              <article className="knowledge-card" key={doc.id}>
+                <div className="knowledge-card-main">
+                  <strong>{doc.title}</strong>
+                  <small>{doc.sourceName} · {doc.domain} · 版本 {doc.version}</small>
+                  <div className="knowledge-status">
+                    <span>{doc.status}</span><span>向量索引：{doc.indexStatus}</span>
+                  </div>
+                </div>
+                <div className="knowledge-actions">
+                  {doc.status === "DRAFT" && doc.indexStatus === "INDEXED" &&
+                    <button disabled={knowledgeBusy} onClick={() => void publishKnowledge(doc.id)}>发布</button>}
+                  {doc.status === "PUBLISHED" &&
+                    <button className="danger-button" disabled={knowledgeBusy || !revokeReason.trim()} onClick={() => void revokeKnowledge(doc.id)}>撤销</button>}
+                </div>
+              </article>
+            ))}
+            {!knowledgeBusy && knowledgeDocs.length === 0 && <p className="empty-knowledge">暂无知识文档，上传第一份企业资料开始构建知识库。</p>}
+          </div>
+        </section>}
       </main>
     </div>
   );
