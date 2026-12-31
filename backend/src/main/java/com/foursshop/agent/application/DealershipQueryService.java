@@ -54,7 +54,10 @@ public class DealershipQueryService {
      *           requests a vehicle lookup.
      */
     public List<VehicleSummary> searchVehicles(String keyword, int requestedLimit) {
-        userContext.requireAnyRole("SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN", "PARTS_SPECIALIST", "STORE_MANAGER", "GROUP_ADMIN", "CUSTOMER");
+        userContext.requireAnyRole(
+                "SALES_ADVISOR", "SERVICE_ADVISOR", "TECHNICIAN",
+                "PARTS_SPECIALIST", "STORE_MANAGER", "GROUP_ADMIN"
+        );
         return queryMapper.searchVehicles(resolveTenantId(), requireKeyword(keyword),
                 normalizeLimit(requestedLimit));
     }
