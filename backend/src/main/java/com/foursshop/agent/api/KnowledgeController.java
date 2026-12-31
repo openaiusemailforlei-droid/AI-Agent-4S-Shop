@@ -3,6 +3,7 @@ package com.foursshop.agent.api;
 import com.foursshop.agent.application.DocumentIngestionService;
 import com.foursshop.agent.application.KnowledgeLifecycleService;
 import com.foursshop.agent.infrastructure.persistence.record.KnowledgeDocumentSummary;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -23,6 +25,7 @@ import java.util.UUID;
  * HTTP endpoints for parsing, ingesting and governing knowledge documents.
  */
 @RestController
+@Validated
 @RequestMapping("/api/v1/knowledge")
 public class KnowledgeController {
 
@@ -68,7 +71,7 @@ public class KnowledgeController {
      */
     @PostMapping(value = "/ingest", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public DocumentIngestionService.IngestionResult ingest(
-            @RequestPart("file") @NotNull MultipartFile file,
+            @Valid @RequestPart("file") @NotNull MultipartFile file,
             @RequestParam("domain") @NotBlank @Size(max = 50) String domain,
             @RequestParam("version") @NotBlank @Size(max = 40) String version
     ) {
